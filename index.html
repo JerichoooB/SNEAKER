@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Nike By You — 3D Sneaker Configurator (Concept)</title>
+    <meta name="description" content="Design your own sneaker in 3D: pick a silhouette, color every part, choose materials, add heel text and share the link. A fan concept, not affiliated with Nike, Inc." />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" as="image" href="/poster.webp" fetchpriority="high" />
+    <link rel="preload" as="fetch" href="/models/court.glb" crossorigin />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Nike By You — Concept" />
+    <meta property="og:title" content="Design your own sneaker in 3D — Nike By You (concept)" />
+    <meta property="og:description" content="Pick a silhouette, color every part, choose materials and share your design. Fan concept, not affiliated with Nike, Inc." />
+    <meta property="og:image" content="%SITE_URL%/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A white low-top sneaker with a black Swoosh floating on a light background" />
+    <meta property="og:url" content="%SITE_URL%/" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Design your own sneaker in 3D — Nike By You (concept)" />
+    <meta name="twitter:description" content="Fan concept configurator. Not affiliated with Nike, Inc." />
+    <meta name="twitter:image" content="%SITE_URL%/og.png" />
+  </head>
+  <body>
+    <div id="root">
+      <!-- Static first paint: same layout as the app, with a still of the default shoe. -->
+      <div class="app">
+        <header class="topbar">
+          <span class="brand"><svg class="brand-swoosh" viewBox="0 7.2 24 9.6" role="img" aria-label="Nike Swoosh"><path fill="currentColor" d="M24 7.8L6.442 15.276c-1.456.616-2.679.925-3.668.925-1.12 0-1.933-.392-2.437-1.177-.317-.504-.41-1.143-.28-1.918.13-.775.476-1.6 1.036-2.478.467-.71 1.232-1.643 2.297-2.8a6.122 6.122 0 00-.784 1.848c-.28 1.195-.028 2.072.756 2.632.373.261.886.392 1.54.392.522 0 1.11-.084 1.764-.252L24 7.8z"/></svg><span class="brand-by">By You</span><span class="badge">Concept</span></span>
+          <p class="jdi" aria-hidden="true">Just Do It.</p>
+          <span></span>
+        </header>
+        <main class="layout">
+          <section class="stage" aria-label="3D sneaker preview">
+            <p class="shoe-name" aria-hidden="true">Court One Low</p>
+            <div class="viewport">
+              <img class="poster" id="static-poster" src="/poster.webp" alt="Court One Low sneaker in white with a black Swoosh" width="1000" height="1000" fetchpriority="high" />
+            </div>
+          </section>
+          <aside class="panel"></aside>
+        </main>
+      </div>
+    </div>
+    <script>
+      // A shared design opens a different shoe: skip the default still.
+      if (/[?&](d|capture)=/.test(location.search)) document.getElementById('static-poster').remove()
+    </script>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

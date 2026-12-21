@@ -1,0 +1,34 @@
+{
+  "name": "nike-by-you-concept",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "models": "node scripts/build-models.mjs",
+    "inspect:models": "gltf-transform inspect public/models/court.glb",
+    "capture": "node scripts/capture.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource/anton": "^5.3.1",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/cli": "^4.5.1",
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "@vitejs/plugin-react": "^6.3.1",
+    "meshoptimizer": "^1.3.0",
+    "simple-icons": "^16.41.0",
+    "svgpath": "^2.7.3",
+    "vite": "^8.4.5"
+  }
+}
