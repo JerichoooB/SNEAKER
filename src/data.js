@@ -6,28 +6,28 @@ export const SWOOSH_PATH =
 
 export const MODELS = [
   {
-    id: 'court',
-    name: 'Court One Low',
+    id: 'af1',
+    name: 'Air Force 1 Low',
     kicker: 'Low-top court classic',
-    price: 120,
-    file: '/models/court.glb',
-    thumb: '/thumbs/court.webp',
+    price: 115,
+    file: '/models/af1.glb',
+    thumb: '/thumbs/af1.webp',
   },
   {
-    id: 'runner',
-    name: 'Air Runner 87',
-    kicker: 'Visible-Air running icon',
+    id: 'am1',
+    name: 'Air Max 1',
+    kicker: 'Visible Air running icon',
     price: 150,
-    file: '/models/runner.glb',
-    thumb: '/thumbs/runner.webp',
+    file: '/models/am1.glb',
+    thumb: '/thumbs/am1.webp',
   },
   {
-    id: 'high',
-    name: "Hoop High '85",
-    kicker: 'High-top hoops legend',
-    price: 135,
-    file: '/models/high.glb',
-    thumb: '/thumbs/high.webp',
+    id: 'aj1',
+    name: 'Air Jordan 1 High',
+    kicker: 'High-top basketball legend',
+    price: 180,
+    file: '/models/aj1.glb',
+    thumb: '/thumbs/aj1.webp',
   },
 ]
 
@@ -35,12 +35,13 @@ export const MODELS = [
 export const PARTS = [
   { id: 'upper', label: 'Upper / Toe Box', short: 'Upper', material: true },
   { id: 'swoosh', label: 'Swoosh', short: 'Swoosh', material: true },
+  { id: 'overlay', label: 'Overlays', short: 'Overlays', only: ['am1', 'aj1'] },
   { id: 'sole', label: 'Sole / Midsole', short: 'Sole' },
   { id: 'laces', label: 'Laces', short: 'Laces' },
   { id: 'tongue', label: 'Tongue', short: 'Tongue' },
   { id: 'heelTab', label: 'Heel Tab', short: 'Heel' },
   { id: 'lining', label: 'Lining', short: 'Lining' },
-  { id: 'air', label: 'Air Unit', short: 'Air', only: ['runner'] },
+  { id: 'air', label: 'Air Unit', short: 'Air', only: ['am1'] },
 ]
 
 export const partsFor = (modelId) => PARTS.filter((p) => !p.only || p.only.includes(modelId))
@@ -104,10 +105,11 @@ export const MATERIALS = [
 ]
 
 export const DEFAULT_DESIGN = {
-  model: 'court',
+  model: 'af1',
   colors: {
     upper: '#f4f4f2',
     swoosh: '#141414',
+    overlay: '#f4f4f2',
     sole: '#f4f4f2',
     laces: '#f4f4f2',
     tongue: '#f4f4f2',
@@ -123,25 +125,25 @@ export const PRESETS = [
   {
     id: 'triple-white',
     name: 'Triple White',
-    colors: { upper: '#f4f4f2', swoosh: '#f4f4f2', sole: '#f4f4f2', laces: '#f4f4f2', tongue: '#f4f4f2', heelTab: '#f4f4f2', lining: '#f4f4f2', air: '#e9eef2' },
+    colors: { upper: '#f4f4f2', swoosh: '#f4f4f2', overlay: '#f4f4f2', sole: '#f4f4f2', laces: '#f4f4f2', tongue: '#f4f4f2', heelTab: '#f4f4f2', lining: '#f4f4f2', air: '#e9eef2' },
     materials: { upper: 'leather', swoosh: 'leather' },
   },
   {
     id: 'bred',
     name: 'Bred',
-    colors: { upper: '#141414', swoosh: '#c8102e', sole: '#f4f4f2', laces: '#141414', tongue: '#141414', heelTab: '#c8102e', lining: '#c8102e', air: '#e0263f' },
+    colors: { upper: '#141414', swoosh: '#c8102e', overlay: '#c8102e', sole: '#f4f4f2', laces: '#141414', tongue: '#141414', heelTab: '#c8102e', lining: '#c8102e', air: '#e0263f' },
     materials: { upper: 'leather', swoosh: 'patent' },
   },
   {
     id: 'panda',
     name: 'Panda',
-    colors: { upper: '#f4f4f2', swoosh: '#141414', sole: '#f4f4f2', laces: '#f4f4f2', tongue: '#141414', heelTab: '#141414', lining: '#f4f4f2', air: '#e9eef2' },
+    colors: { upper: '#f4f4f2', swoosh: '#141414', overlay: '#141414', sole: '#f4f4f2', laces: '#f4f4f2', tongue: '#141414', heelTab: '#141414', lining: '#f4f4f2', air: '#e9eef2' },
     materials: { upper: 'leather', swoosh: 'leather' },
   },
   {
     id: 'volt-rush',
     name: 'Volt Rush',
-    colors: { upper: '#141414', swoosh: '#d4f53c', sole: '#f4f4f2', laces: '#d4f53c', tongue: '#141414', heelTab: '#d4f53c', lining: '#d4f53c', air: '#d4f53c' },
+    colors: { upper: '#141414', swoosh: '#d4f53c', overlay: '#141414', sole: '#f4f4f2', laces: '#d4f53c', tongue: '#141414', heelTab: '#d4f53c', lining: '#d4f53c', air: '#d4f53c' },
     materials: { upper: 'mesh', swoosh: 'suede' },
   },
 ]
@@ -161,9 +163,9 @@ export const price = (d) => {
 
 // ---------------------------------------------------------------------------
 // URL encoding: ?d=<model>.<8 colours as hex>.<upper mat><swoosh mat>.<text>
-// e.g. ?d=c.f4f4f2141414....ll.MAX
+// e.g. ?d=f.f4f4f2141414....ll.MAX
 // ---------------------------------------------------------------------------
-const MODEL_CODES = { court: 'c', runner: 'r', high: 'h' }
+const MODEL_CODES = { af1: 'f', am1: 'm', aj1: 'j' }
 const MAT_CODES = { leather: 'l', suede: 's', mesh: 'm', canvas: 'c', patent: 'p' }
 const invert = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [v, k]))
 
@@ -207,6 +209,7 @@ export function randomDesign(model) {
   const colors = {
     upper: base.hex,
     swoosh: accent.hex,
+    overlay: pick([accent.hex, neutral.hex, base.hex]),
     sole: pick([CORE[0].hex, CORE[2].hex, '#b9824a', neutral.hex, CORE[1].hex]),
     laces: choose(),
     tongue: pick([base.hex, neutral.hex]),
@@ -240,6 +243,7 @@ export const PART_VIEWS = {
   overview: { az: 0.42, polar: 1.3, zoom: 1 },
   upper: { az: 0.75, polar: 1.15, zoom: 0.85 },
   swoosh: { az: 0.0, polar: 1.38, zoom: 0.82 },
+  overlay: { az: 0.55, polar: 1.2, zoom: 0.85 },
   sole: { az: 0.3, polar: 1.62, zoom: 0.85 },
   laces: { az: 0.9, polar: 0.62, zoom: 0.78 },
   tongue: { az: 1.15, polar: 0.85, zoom: 0.8 },

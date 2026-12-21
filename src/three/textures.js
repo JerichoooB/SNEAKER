@@ -155,62 +155,25 @@ export function drawSwoosh(g, x, y, w, color) {
   g.restore()
 }
 
-export function makeLabel() {
-  const c = canvas(256)
+// Transparent canvas with the heel text, projected as a decal.
+export function makeHeelText() {
+  const c = document.createElement('canvas')
+  c.width = 512
+  c.height = 256
   const tex = new THREE.CanvasTexture(c)
   tex.colorSpace = THREE.SRGBColorSpace
   tex.anisotropy = 4
   return {
     tex,
-    draw(bg, ink) {
+    draw(ink, text) {
       const g = c.getContext('2d')
-      g.fillStyle = bg
-      g.fillRect(0, 0, 256, 256)
-      g.strokeStyle = ink
-      g.globalAlpha = 0.35
-      g.lineWidth = 3
-      g.setLineDash([6, 6])
-      g.strokeRect(14, 14, 228, 228)
-      g.setLineDash([])
-      g.globalAlpha = 1
-      drawSwoosh(g, 38, 92, 180, ink)
-      g.fillStyle = ink
-      g.font = '700 30px Anton, Impact, sans-serif'
-      g.textAlign = 'center'
-      g.fillText('BY YOU', 128, 210)
-      tex.needsUpdate = true
-    },
-  }
-}
-
-export function makeHeelPrint() {
-  const c = canvas(256)
-  const tex = new THREE.CanvasTexture(c)
-  tex.colorSpace = THREE.SRGBColorSpace
-  tex.anisotropy = 4
-  return {
-    tex,
-    draw(bg, ink, text) {
-      const g = c.getContext('2d')
-      g.fillStyle = bg
-      g.fillRect(0, 0, 256, 256)
-      // stitching
-      g.strokeStyle = ink
-      g.globalAlpha = 0.3
-      g.lineWidth = 3
-      g.setLineDash([7, 6])
-      g.strokeRect(22, 22, 212, 212)
-      g.setLineDash([])
-      g.globalAlpha = 1
+      g.clearRect(0, 0, 512, 256)
       if (text) {
         g.fillStyle = ink
-        const size = text.length <= 3 ? 92 : text.length <= 4 ? 74 : 58
-        g.font = `400 ${size}px Anton, Impact, sans-serif`
+        g.font = '400 150px Anton, Impact, sans-serif'
         g.textAlign = 'center'
         g.textBaseline = 'middle'
-        g.fillText(text, 128, 120, 200)
-      } else {
-        drawSwoosh(g, 58, 112, 140, ink)
+        g.fillText(text, 256, 132, 470)
       }
       tex.needsUpdate = true
     },

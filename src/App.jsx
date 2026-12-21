@@ -86,7 +86,7 @@ export default function App() {
     (id) => {
       startTransition(() => {
         update((d) => ({ ...d, model: id }), null)
-        setSelected((s) => (s === 'air' && id !== 'runner' ? null : s))
+        setSelected((s) => (partsFor(id).some((p) => p.id === s) ? s : null))
       })
     },
     [update],
