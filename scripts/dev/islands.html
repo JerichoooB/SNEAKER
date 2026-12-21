@@ -1,0 +1,43 @@
+<!doctype html><html><body style="margin:0;background:#fff;font:12px sans-serif">
+<div id="legend" style="position:absolute;right:0;top:0;width:220px;column-count:2"></div>
+<script type="module">
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+const q = new URLSearchParams(location.search)
+const W = 1100, H = 800
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+r.setSize(W, H); document.body.prepend(r.domElement)
+r.setScissorTest(true)
+const scene = new THREE.Scene()
+scene.add(new THREE.HemisphereLight('#fff', '#666', 2.2))
+const g = await new GLTFLoader().loadAsync(q.get('f'))
+const root = g.scene
+const rot = (q.get('rot') || '0,0,0').split(',').map(Number)
+root.rotation.set(...rot.map((d) => d * Math.PI / 180))
+scene.add(root)
+const legend = document.getElementById('legend')
+let i = 0
+root.traverse((o) => {
+  if (!o.isMesh) return
+  o.geometry.computeVertexNormals()
+  const hl = q.get('hl')
+  const c = hl ? new THREE.Color(o.name === hl ? '#ff2a2a' : '#d8d8d8') : new THREE.Color().setHSL((i * 0.618) % 1, 0.75, i % 2 ? 0.45 : 0.62)
+  if (q.get('only') && !o.name.startsWith(q.get('only'))) o.visible = false
+  o.material = new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide })
+  legend.insertAdjacentHTML('beforeend', `<div><span style="display:inline-block;width:12px;height:12px;background:#${c.getHexString()}"></span> ${o.name}</div>`)
+  i++
+})
+const box = new THREE.Box3(); root.traverse((o) => { if (o.isMesh && o.visible) box.expandByObject(o) })
+const ctr = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length()
+const views = (q.get('views') || '0,0,1;0,0,-1;0,1,0.001;1,0.3,0;-1,0.3,0;0.5,-1,0.5').split(';').map((s) => s.split(',').map(Number))
+const cw = W / 3, ch = H / 2
+views.forEach((v, k) => {
+  const cam = new THREE.PerspectiveCamera(30, cw / ch, 0.001, 1000)
+  cam.position.copy(ctr).add(new THREE.Vector3(...v).normalize().multiplyScalar(size * 1.6))
+  cam.lookAt(ctr)
+  const x = (k % 3) * cw, y = Math.floor(k / 3) * ch
+  r.setViewport(x, H - y - ch, cw, ch); r.setScissor(x, H - y - ch, cw, ch)
+  r.render(scene, cam)
+})
+document.body.dataset.ready = 1
+</script></body></html>

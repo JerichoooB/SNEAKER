@@ -1,0 +1,321 @@
+// Turns the CC-BY source sneakers (models-src/*.glb, downloaded from Sketchfab,
+// see README) into configurator-ready GLBs in public/models/:
+//   * keeps one shoe, aligns it (toe +x, up +y), scales it to 3 units long
+//   * labels every triangle with a configurator part (upper, swoosh, sole, ...)
+//     from the source mesh pieces plus a few geometric rules
+//   * writes one node per part (one primitive per source texture), keeping UVs
+//   * replaces each colour texture with a per-part normalised shading map
+//     ("detail"), so any new colour keeps the original stitching and shadows
+//   * compresses with gltf-transform (meshopt geometry, JPEG textures)
+import { mkdirSync, existsSync } from 'node:fs'
+import { Document, NodeIO } from '@gltf-transform/core'
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
+import { meshopt, prune, dedup, weld } from '@gltf-transform/functions'
+import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer'
+import sharp from 'sharp'
+import { readSource, decodeImage, sampler, islands } from './lib-mesh.mjs'
+
+const SRC = new URL('../models-src/', import.meta.url).pathname
+const OUT = new URL('../public/models/', import.meta.url).pathname
+const TEX = 1024
+
+// Piece maps were made by rendering every mesh piece on its own
+// (dev/islands.html). Keys are `m<primitive>i<island>`.
+const CONFIG = {
+  af1: {
+    src: 'af1.glb',
+    pieces: { m0i0: 'sole', m0i1: 'swoosh', m0i2: 'swoosh', m0i19: 'sole', m0i20: 'sole', m0i21: 'sole', m0i22: 'sole', m0i23: 'sole', m0i3: 'upper' },
+    fallback: 'laces',
+    split: { upper: true },
+  },
+  am1: {
+    src: 'am1.glb',
+    pieces: {
+      m0i0: 'lining',
+      m1i0: 'tongue', m1i1: 'heelTab', m1i2: 'lining', m1i3: 'lining',
+      m3i0: 'laces',
+      m4i0: 'lining', m4i1: 'overlay', m4i2: 'overlay', m4i3: 'tongue', m4i4: 'tongue', m4i5: 'upper', m4i6: 'upper', m4i7: 'upper',
+      m4i8: 'overlay', m4i9: 'overlay', m4i10: 'swoosh', m4i11: 'swoosh',
+      m5i0: 'upper', m5i1: 'upper', m5i2: 'overlay', m5i3: 'overlay', m5i4: 'overlay', m5i5: 'overlay', m5i6: 'overlay', m5i7: 'upper',
+      m6i0: 'sole', m7i0: 'sole', m8i0: 'sole', m8i1: 'sole', m9i0: 'sole', m10i0: 'sole',
+      m11i0: 'air', m11i1: 'air', m11i2: 'air',
+    },
+    meshFallback: { 2: 'upper' },
+    fallback: 'upper',
+    split: {},
+  },
+  aj1: {
+    src: 'aj1.glb',
+    keep: (c) => c[0] > 0, // the source is a pair: keep one shoe
+    pieces: {
+      m0i0: 'sole', m0i1: 'overlay', m0i2: 'upper', m0i3: 'heelTab', m0i4: 'upper', m0i5: 'upper', m0i6: 'overlay', m0i7: 'overlay',
+      m0i8: 'overlay', m0i9: 'overlay', m0i10: 'tongue', m0i11: 'lining', m0i24: 'swoosh',
+    },
+    meshFallback: { 1: 'laces' },
+    fallback: 'upper',
+    split: { upper: true, sole: true },
+  },
+}
+
+await MeshoptEncoder.ready
+await MeshoptDecoder.ready
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder })
+mkdirSync(OUT, { recursive: true })
+
+const only = process.argv[2]
+for (const [id, cfg] of Object.entries(CONFIG)) {
+  if (only && only !== id) continue
+  if (!existsSync(SRC + cfg.src)) {
+    console.warn(`skip ${id}: models-src/${cfg.src} is missing (see README)`)
+    continue
+  }
+  await buildModel(id, cfg)
+}
+
+async function buildModel(id, cfg) {
+  const prims = await readSource(SRC + cfg.src)
+
+  // ---- 1. collect triangles with labels from the piece map --------------
+  const tris = [] // { p: prim index, t: tri index, part }
+  for (const [pi, p] of prims.entries()) {
+    const ext = extent(p.P)
+    const { triIsland } = islands(p.P, p.idx, ext * 1e-4)
+    for (let t = 0; t < p.idx.length / 3; t++) {
+      const c = centroid(p, t)
+      if (cfg.keep && !cfg.keep(c)) continue
+      const key = `m${pi}i${triIsland[t]}`
+      const part = cfg.pieces[key] || cfg.meshFallback?.[pi] || cfg.fallback
+      tris.push({ p: pi, t, part, c })
+    }
+  }
+
+  // ---- 2. align: PCA in the ground plane, toe = lower end, centre & scale -
+  const pts = tris.map((r) => r.c)
+  const frame = alignFrame(pts)
+  for (const r of tris) r.q = frame.apply(r.c)
+  const bb = bounds(tris.map((r) => r.q))
+  const L = bb.max[0] - bb.min[0], H = bb.max[1] - bb.min[1], W = bb.max[2] - bb.min[2]
+  const norm = (q) => [(q[0] - bb.min[0]) / L, (q[1] - bb.min[1]) / H, (q[2] - (bb.min[2] + bb.max[2]) / 2) / (W / 2)]
+  for (const r of tris) r.n = norm(r.q)
+
+  // ---- 3. geometric splits for single-piece uppers -----------------------
+  for (const r of tris) {
+    if (!cfg.split[r.part]) continue
+    const nrm = frame.dir(faceNormal(prims[r.p], r.t))
+    r.part = splitRule(r.part, r.n, nrm, id)
+  }
+
+  // ---- 4. detail textures, one per source texture ------------------------
+  const detail = new Map() // prim index -> jpeg buffer
+  const normals = new Map()
+  const texKey = (p) => (p.base ? p.base.data : null)
+  const byTex = new Map()
+  prims.forEach((p, pi) => {
+    const k = texKey(p)
+    if (!k) return
+    if (!byTex.has(k)) byTex.set(k, [])
+    byTex.get(k).push(pi)
+  })
+  for (const [k, pis] of byTex) {
+    const img = await decodeImage(prims[pis[0]].base)
+    const buf = await detailMap(img, prims, pis, tris)
+    for (const pi of pis) detail.set(pi, buf)
+    if (prims[pis[0]].normal) {
+      const nb = await sharp(Buffer.from(prims[pis[0]].normal.data)).resize(TEX, TEX).jpeg({ quality: 82 }).toBuffer()
+      for (const pi of pis) normals.set(pi, nb)
+    }
+  }
+
+  // ---- 5. write the GLB --------------------------------------------------
+  const doc = new Document()
+  doc.createBuffer()
+  const scene = doc.createScene('Scene')
+  const root = doc.createNode('Shoe')
+  scene.addChild(root)
+  const scale = 3 / L
+  const centre = [(bb.min[0] + bb.max[0]) / 2, (bb.min[1] + bb.max[1]) / 2, (bb.min[2] + bb.max[2]) / 2]
+  const textures = new Map()
+  const getTex = (buf, name) => {
+    if (!textures.has(buf)) textures.set(buf, doc.createTexture(name).setImage(new Uint8Array(buf)).setMimeType('image/jpeg'))
+    return textures.get(buf)
+  }
+  const parts = [...new Set(tris.map((r) => r.part))]
+  const counts = {}
+  for (const part of parts) {
+    const node = doc.createNode(part).setExtras({ part })
+    const mesh = doc.createMesh(part)
+    for (const pi of [...new Set(tris.filter((r) => r.part === part).map((r) => r.p))]) {
+      const list = tris.filter((r) => r.part === part && r.p === pi)
+      const p = prims[pi]
+      const n = list.length * 3
+      const P = new Float32Array(n * 3), N = new Float32Array(n * 3), U = new Float32Array(n * 2)
+      list.forEach((r, j) => {
+        for (let v = 0; v < 3; v++) {
+          const vi = p.idx[r.t * 3 + v], o = (j * 3 + v)
+          const q = frame.apply([p.P[vi * 3], p.P[vi * 3 + 1], p.P[vi * 3 + 2]])
+          for (let k = 0; k < 3; k++) P[o * 3 + k] = (q[k] - centre[k]) * scale
+          const nn = frame.dir([p.N[vi * 3], p.N[vi * 3 + 1], p.N[vi * 3 + 2]])
+          N.set(nn, o * 3)
+          U[o * 2] = p.U[vi * 2]; U[o * 2 + 1] = p.U[vi * 2 + 1]
+        }
+      })
+      if (frame.mirror) for (let j = 0; j < n; j += 3) swapVerts(P, N, U, j + 1, j + 2)
+      const prim = doc.createPrimitive()
+        .setAttribute('POSITION', doc.createAccessor().setType('VEC3').setArray(P))
+        .setAttribute('NORMAL', doc.createAccessor().setType('VEC3').setArray(N))
+        .setAttribute('TEXCOORD_0', doc.createAccessor().setType('VEC2').setArray(U))
+      const mat = doc.createMaterial(`${part}-${pi}`).setRoughnessFactor(0.6).setMetallicFactor(0)
+      if (detail.has(pi)) mat.setBaseColorTexture(getTex(detail.get(pi), `detail-${pi}`))
+      if (normals.has(pi)) mat.setNormalTexture(getTex(normals.get(pi), `normal-${pi}`))
+      prim.setMaterial(mat)
+      mesh.addPrimitive(prim)
+      counts[part] = (counts[part] || 0) + list.length
+    }
+    node.setMesh(mesh)
+    root.addChild(node)
+  }
+  doc.getRoot().getAsset().copyright = cfg.copyright || ''
+  await doc.transform(weld(), dedup(), prune(), meshopt({ encoder: MeshoptEncoder, level: 'medium' }))
+  await io.write(`${OUT}${id}.glb`, doc)
+  console.log(id, counts)
+}
+
+// ---------------------------------------------------------------------------
+function splitRule(part, [u, h, w], n, id) {
+  const aw = Math.abs(w)
+  const inward = n[2] * Math.sign(w || 1) < -0.35
+  if (part === 'sole') {
+    // the sock liner sits inside the shoe, facing up
+    return n[1] > 0.6 && h > 0.08 && aw < 0.75 && u > 0.04 && u < 0.96 ? 'lining' : 'sole'
+  }
+  // upper: carve out lining, tongue and heel tab
+  if (id === 'af1') {
+    if (n[1] > 0.6 && h < 0.3) return 'lining' // insole area
+    if (u < 0.06 && h > 0.5 && aw < 0.45 && n[0] < -0.4) return 'heelTab'
+    if (u > 0.32 && u < 0.62 && aw < 0.42 && h > 0.62 && n[1] > -0.2 && !inward) return 'tongue'
+    if (inward && h > 0.25) return 'lining'
+    if (u < 0.33 && n[0] > 0.45 && h > 0.3) return 'lining' // inside of the heel
+  }
+  if (id === 'aj1') {
+    if (u > 0.33 && u < 0.62 && aw < 0.32 && h > 0.55 && n[1] > 0.1) return 'tongue'
+    if (inward && h > 0.3) return 'lining'
+  }
+  return part
+}
+
+function extent(P) {
+  let r = 0
+  for (let a = 0; a < 3; a++) {
+    let lo = 1e9, hi = -1e9
+    for (let i = a; i < P.length; i += 3) { lo = Math.min(lo, P[i]); hi = Math.max(hi, P[i]) }
+    r = Math.max(r, hi - lo)
+  }
+  return r
+}
+function centroid(p, t) {
+  const c = [0, 0, 0]
+  for (let v = 0; v < 3; v++) for (let k = 0; k < 3; k++) c[k] += p.P[p.idx[t * 3 + v] * 3 + k] / 3
+  return c
+}
+function faceNormal(p, t) {
+  const a = p.idx[t * 3], b = p.idx[t * 3 + 1], c = p.idx[t * 3 + 2]
+  const e1 = [0, 1, 2].map((k) => p.P[b * 3 + k] - p.P[a * 3 + k]), e2 = [0, 1, 2].map((k) => p.P[c * 3 + k] - p.P[a * 3 + k])
+  const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]
+  const l = Math.hypot(...n) || 1
+  return n.map((v) => v / l)
+}
+function bounds(pts) {
+  const min = [1e9, 1e9, 1e9], max = [-1e9, -1e9, -1e9]
+  for (const q of pts) for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], q[k]); max[k] = Math.max(max[k], q[k]) }
+  return { min, max }
+}
+function swapVerts(P, N, U, a, b) {
+  for (const [arr, s] of [[P, 3], [N, 3], [U, 2]]) for (let k = 0; k < s; k++) { const t = arr[a * s + k]; arr[a * s + k] = arr[b * s + k]; arr[b * s + k] = t }
+}
+
+// Rotation about y that puts the long axis on x with the toe at +x.
+// Sources are y-up already. The lateral side is not forced (that would
+// mirror the shoe), so `mirror` stays false.
+function alignFrame(pts) {
+  let mx = 0, mz = 0
+  for (const q of pts) { mx += q[0]; mz += q[2] }
+  mx /= pts.length; mz /= pts.length
+  let sxx = 0, szz = 0, sxz = 0
+  for (const q of pts) { const x = q[0] - mx, z = q[2] - mz; sxx += x * x; szz += z * z; sxz += x * z }
+  let a = 0.5 * Math.atan2(2 * sxz, sxx - szz) // angle of main axis from +x
+  const make = (ang) => {
+    const c = Math.cos(-ang), s = Math.sin(-ang)
+    return { dir: (v) => [c * v[0] - s * v[2], v[1], s * v[0] + c * v[2]], apply: (v) => [c * v[0] - s * v[2], v[1], s * v[0] + c * v[2]], mirror: false }
+  }
+  let f = make(a)
+  // toe end: the collar end is taller
+  const r = pts.map(f.apply)
+  let lo = Infinity, hi = -Infinity
+  for (const q of r) { lo = Math.min(lo, q[0]); hi = Math.max(hi, q[0]) }
+  let topLo = -1e9, topHi = -1e9
+  for (const q of r) {
+    const t = (q[0] - lo) / (hi - lo)
+    if (t < 0.2) topLo = Math.max(topLo, q[1])
+    if (t > 0.8) topHi = Math.max(topHi, q[1])
+  }
+  if (topHi > topLo) f = make(a + Math.PI)
+  return f
+}
+
+// Per-part normalised luminance: 128 = the part's average shade.
+async function detailMap(img, prims, pis, tris) {
+  const S = TEX
+  const samp = sampler(img)
+  const partOf = new Int16Array(S * S).fill(-1)
+  const names = []
+  for (const r of tris) {
+    if (!pis.includes(r.p)) continue
+    let id = names.indexOf(r.part)
+    if (id < 0) { names.push(r.part); id = names.length - 1 }
+    const p = prims[r.p]
+    const uv = [0, 1, 2].map((v) => { const vi = p.idx[r.t * 3 + v]; return [p.U[vi * 2] * S, p.U[vi * 2 + 1] * S] })
+    rasterTri(uv, S, (x, y) => (partOf[y * S + x] = id))
+  }
+  // resample source to S x S luminance
+  const lum = new Float32Array(S * S)
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const c = samp((x + 0.5) / S, (y + 0.5) / S)
+    lum[y * S + x] = srgbToLin(c[0]) * 0.2126 + srgbToLin(c[1]) * 0.7152 + srgbToLin(c[2]) * 0.0722
+  }
+  const sum = new Float64Array(names.length + 1), cnt = new Float64Array(names.length + 1)
+  for (let i = 0; i < S * S; i++) { const k = partOf[i] < 0 ? names.length : partOf[i]; sum[k] += lum[i]; cnt[k]++ }
+  const out = Buffer.alloc(S * S)
+  for (let i = 0; i < S * S; i++) {
+    const k = partOf[i] < 0 ? names.length : partOf[i]
+    const mean = Math.max(0.004, sum[k] / Math.max(1, cnt[k]))
+    // compress the range so very dark/bright sources do not blow out
+    const d = Math.pow(lum[i] / mean, 0.6)
+    out[i] = Math.max(0, Math.min(255, Math.round(d * 128)))
+  }
+  const blurred = await sharp(out, { raw: { width: S, height: S, channels: 1 } }).blur(0.6).raw().toBuffer()
+  return sharp(blurred, { raw: { width: S, height: S, channels: 1 } }).jpeg({ quality: 86 }).toBuffer()
+}
+
+function srgbToLin(c) {
+  c /= 255
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+}
+
+function rasterTri(t, S, plot) {
+  const wrap = (v) => v - Math.floor(v / S) * S
+  // keep triangles that cross a UV tile edge in one tile
+  const ox = Math.floor(Math.min(t[0][0], t[1][0], t[2][0]) / S) * S
+  const oy = Math.floor(Math.min(t[0][1], t[1][1], t[2][1]) / S) * S
+  const p = t.map(([x, y]) => [x - ox, y - oy])
+  const minx = Math.floor(Math.min(p[0][0], p[1][0], p[2][0])) - 1, maxx = Math.ceil(Math.max(...p.map((q) => q[0]))) + 1
+  const miny = Math.floor(Math.min(...p.map((q) => q[1]))) - 1, maxy = Math.ceil(Math.max(...p.map((q) => q[1]))) + 1
+  const area = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+  const A = area(p[0], p[1], p[2])
+  if (Math.abs(A) < 1e-9) return
+  for (let y = miny; y <= maxy; y++) for (let x = minx; x <= maxx; x++) {
+    const q = [x + 0.5, y + 0.5]
+    // grow a little so seams are covered
+    const w0 = area(p[1], p[2], q) / A, w1 = area(p[2], p[0], q) / A, w2 = area(p[0], p[1], q) / A
+    if (w0 >= -0.02 && w1 >= -0.02 && w2 >= -0.02) plot(wrap(x) | 0, wrap(y) | 0)
+  }
+}
