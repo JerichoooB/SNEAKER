@@ -121,14 +121,16 @@ export default function App() {
   const swipe = useRef(null)
   const onPointerDown = (e) => {
     if (e.pointerType !== 'touch') return
-    swipe.current = { x: e.clientX, y: e.clientY, t: performance.now(), n: 1 }
+    // event timestamps, not handling time, so a busy main thread does not
+    // turn a quick flick into a slow drag
+    swipe.current = { x: e.clientX, y: e.clientY, t: e.timeStamp }
   }
   const onPointerUp = (e) => {
     const s = swipe.current
     swipe.current = null
     if (!s || e.pointerType !== 'touch') return
-    const dx = e.clientX - s.x, dy = e.clientY - s.y, dt = performance.now() - s.t
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.6 && dt < 350) stepModel(dx < 0 ? 1 : -1)
+    const dx = e.clientX - s.x, dy = e.clientY - s.y, dt = e.timeStamp - s.t
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.6 && dt < 400) stepModel(dx < 0 ? 1 : -1)
   }
 
   const onStageKey = (e) => {
