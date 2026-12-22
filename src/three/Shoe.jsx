@@ -4,7 +4,7 @@ import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { DecalGeometry } from 'three/examples/jsm/geometries/DecalGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { createPartState, stepState, createMeshMaterial, applyState, surfaceFor, SELECTABLE, HL_COLOR } from './materials.js'
+import { createPartState, stepState, createMeshMaterial, applyState, surfaceFor, NO_BUMP, HL_COLOR } from './materials.js'
 import { makeHeelText } from './textures.js'
 import { MODELS, PARTS, luminance } from '../data.js'
 
@@ -47,14 +47,33 @@ function useMeshes(gltf) {
         material = createMeshMaterial({
           shade: o.material.map,
           normal: o.material.normalMap,
-          procedural: SELECTABLE.includes(part),
-          repeat: part === 'swoosh' ? 10 : 7,
+          procedural: !NO_BUMP.includes(part),
         })
+        material.userData.uvScale = uvScale(o.geometry, scale)
       }
       list.push({ key: o.uuid, part, geometry: o.geometry, position, quaternion, scale, material, matrix: o.matrixWorld.clone() })
     })
     return list
   }, [gltf])
+}
+
+// World units per UV unit of a mesh (area-weighted over a sample of its
+// triangles), so procedural textures can be sized in world space.
+function uvScale(geometry, scale) {
+  const pos = geometry.attributes.position, uv = geometry.attributes.uv, idx = geometry.index
+  if (!uv) return 3
+  const tris = (idx ? idx.count : pos.count) / 3
+  const step = Math.max(1, Math.floor(tris / 4000))
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3()
+  let world = 0, tex = 0
+  for (let t = 0; t < tris; t += step) {
+    const i0 = idx ? idx.getX(t * 3) : t * 3, i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1, i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2
+    a.fromBufferAttribute(pos, i0).multiply(scale); b.fromBufferAttribute(pos, i1).multiply(scale); c.fromBufferAttribute(pos, i2).multiply(scale)
+    world += b.sub(a).cross(c.sub(a)).length()
+    const u0 = uv.getX(i0), v0 = uv.getY(i0)
+    tex += Math.abs((uv.getX(i1) - u0) * (uv.getY(i2) - v0) - (uv.getX(i2) - u0) * (uv.getY(i1) - v0))
+  }
+  return tex > 1e-9 ? Math.sqrt(world / tex) : 3
 }
 
 // Projects the heel text onto the back of the shoe.

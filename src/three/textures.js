@@ -33,35 +33,34 @@ function wrapDraw(size, draw) {
   for (const dx of [-size, 0, size]) for (const dy of [-size, 0, size]) draw(dx, dy)
 }
 
-function grain(size = 512) {
+// Pebbled leather: a jittered cell pattern (distance to the nearest two
+// feature points) gives rounded pebbles with fine creases between them, plus
+// a little high-frequency noise for the skin. Seamless.
+function grain(size = 1024) {
   const c = canvas(size), g = c.getContext('2d'), r = rng(7)
-  g.fillStyle = '#d8d8d8'
-  g.fillRect(0, 0, size, size)
-  for (let i = 0; i < 2600; i++) {
-    const x = r() * size, y = r() * size, rad = 3 + r() * 7
-    const v = 150 + r() * 90
-    wrapDraw(size, (dx, dy) => {
-      const grd = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, rad)
-      grd.addColorStop(0, `rgba(${v},${v},${v},0.55)`)
-      grd.addColorStop(1, `rgba(${v},${v},${v},0)`)
-      g.fillStyle = grd
-      g.beginPath()
-      g.arc(x + dx, y + dy, rad, 0, Math.PI * 2)
-      g.fill()
-    })
+  const n = 44, cell = size / n
+  const pts = new Float32Array(n * n * 2)
+  for (let i = 0; i < n * n; i++) { pts[i * 2] = r(); pts[i * 2 + 1] = r() }
+  const img = g.createImageData(size, size)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const cx = Math.floor(x / cell), cy = Math.floor(y / cell)
+      let f1 = 9, f2 = 9
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+        const gx = (cx + i + n) % n, gy = (cy + j + n) % n, k = (gy * n + gx) * 2
+        const px = (cx + i + pts[k]) * cell, py = (cy + j + pts[k + 1]) * cell
+        const d = Math.hypot(px - x, py - y) / cell
+        if (d < f1) { f2 = f1; f1 = d } else if (d < f2) f2 = d
+      }
+      // pebble dome, a crease where two cells meet, fine skin noise
+      const edge = Math.min(1, (f2 - f1) * 2.2)
+      const v = 0.35 + 0.5 * Math.sqrt(edge) - 0.18 * f1 + (r() - 0.5) * 0.08
+      const o = (y * size + x) * 4
+      img.data[o] = img.data[o + 1] = img.data[o + 2] = Math.max(0, Math.min(255, v * 255))
+      img.data[o + 3] = 255
+    }
   }
-  // fine crease lines
-  g.strokeStyle = 'rgba(90,90,90,0.25)'
-  g.lineWidth = 1
-  for (let i = 0; i < 220; i++) {
-    const x = r() * size, y = r() * size, a = r() * Math.PI, l = 6 + r() * 14
-    wrapDraw(size, (dx, dy) => {
-      g.beginPath()
-      g.moveTo(x + dx, y + dy)
-      g.lineTo(x + dx + Math.cos(a) * l, y + dy + Math.sin(a) * l)
-      g.stroke()
-    })
-  }
+  g.putImageData(img, 0, 0)
   return c
 }
 
@@ -130,10 +129,10 @@ let cache
 export function getTextures() {
   if (cache) return cache
   cache = {
-    grain: toTexture(grain(), 3),
-    suede: toTexture(suede(), 6),
-    mesh: toTexture(mesh(), 7),
-    weave: toTexture(weave(), 6),
+    grain: toTexture(grain(), 1),
+    suede: toTexture(suede(), 1),
+    mesh: toTexture(mesh(), 1),
+    weave: toTexture(weave(), 1),
     flat: toTexture(flat(), 1),
   }
   return cache

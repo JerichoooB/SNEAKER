@@ -1,9 +1,11 @@
 import { Suspense, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { CameraControls, ContactShadows, Environment, Lightformer } from '@react-three/drei'
+import { CameraControls, ContactShadows, Environment, Lightformer, PerformanceMonitor } from '@react-three/drei'
 import * as THREE from 'three'
 import Shoe, { preloadModels } from './Shoe.jsx'
 import { PART_VIEWS } from '../data.js'
+
+const CAPTURING = new URLSearchParams(window.location.search).has('capture')
 
 export const FOV = 30
 export const BASE_DISTANCE = 8.4
@@ -192,6 +194,12 @@ function Lights({ shadows }) {
 
 export default function Scene({ apiRef, design, selected, hovered, outlines = true, onSelect, onHover, reducedMotion, lowPower, active, onReady }) {
   const [ready, setReady] = useState(false)
+  // Adaptive resolution: if the frame rate drops, render fewer pixels until it
+  // recovers, so rotating stays fluid. The models themselves never change.
+  // (Off when rendering stills: those must stay full resolution.)
+  const maxDpr = Math.min(window.devicePixelRatio || 1, lowPower ? 1.5 : 2)
+  const [dpr, setDpr] = useState(maxDpr)
+  const adaptive = !CAPTURING
   useEffect(() => {
     if (!ready) return
     const id = setTimeout(preloadModels, 600)
@@ -202,15 +210,23 @@ export default function Scene({ apiRef, design, selected, hovered, outlines = tr
       className="stage-canvas"
       shadows={lowPower ? false : 'percentage'}
       frameloop={active ? 'always' : 'never'}
-      dpr={lowPower ? [1, 1.5] : [1, 2]}
-      gl={{ antialias: !lowPower, alpha: true, preserveDrawingBuffer: false, powerPreference: 'high-performance' }}
+      dpr={dpr}
+      gl={{ antialias: true, alpha: true, preserveDrawingBuffer: false, powerPreference: 'high-performance' }}
       camera={{ fov: FOV, near: 0.1, far: 100, position: [0, 0, BASE_DISTANCE] }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.NeutralToneMapping
-        gl.toneMappingExposure = 1.3
+        gl.toneMappingExposure = 1.05
       }}
       onDoubleClick={() => apiRef.current?.reset()}
     >
+      {adaptive && (
+        <PerformanceMonitor
+          flipflops={3}
+          onDecline={() => setDpr((d) => Math.max(1, d - 0.5))}
+          onIncline={() => setDpr((d) => Math.min(maxDpr, d + 0.25))}
+          onFallback={() => setDpr(1)}
+        />
+      )}
       <Lights shadows={!lowPower} />
       <Suspense fallback={null}>
         <Shoe design={design} selected={outlines ? selected : null} hovered={outlines ? hovered : null} onSelect={onSelect} onHover={onHover} reducedMotion={reducedMotion} />

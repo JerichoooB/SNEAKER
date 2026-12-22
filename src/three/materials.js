@@ -3,22 +3,26 @@ import { getTextures } from './textures.js'
 
 // Surface presets. Every value is a number so changes can be blended.
 export const SURFACES = {
-  leather: { roughness: 0.48, clearcoat: 0.22, clearcoatRoughness: 0.45, sheen: 0, sheenRoughness: 0.5, bump: 'grain', bumpScale: 0.45, detail: 0.1 },
+  leather: { roughness: 0.48, clearcoat: 0.22, clearcoatRoughness: 0.45, sheen: 0, sheenRoughness: 0.5, bump: 'grain', bumpScale: 1.1, detail: 0.12 },
   suede: { roughness: 1, clearcoat: 0, clearcoatRoughness: 0.5, sheen: 1, sheenRoughness: 0.42, bump: 'suede', bumpScale: 0.3, detail: 0.14 },
   mesh: { roughness: 0.72, clearcoat: 0, clearcoatRoughness: 0.5, sheen: 0.25, sheenRoughness: 0.6, bump: 'mesh', bumpScale: 1.8, detail: 0.5 },
   canvas: { roughness: 0.92, clearcoat: 0, clearcoatRoughness: 0.5, sheen: 0.35, sheenRoughness: 0.8, bump: 'weave', bumpScale: 1.1, detail: 0.28 },
   patent: { roughness: 0.07, clearcoat: 1, clearcoatRoughness: 0.03, sheen: 0, sheenRoughness: 0.5, bump: 'flat', bumpScale: 0, detail: 0 },
   // fixed surfaces for the other parts (they keep the model's own normal map)
   rubber: { roughness: 0.6, clearcoat: 0.05, clearcoatRoughness: 0.6, sheen: 0, sheenRoughness: 0.5, bump: 'flat', bumpScale: 0, detail: 0 },
-  lace: { roughness: 0.88, clearcoat: 0, clearcoatRoughness: 0.5, sheen: 0.4, sheenRoughness: 0.7, bump: 'flat', bumpScale: 0, detail: 0 },
-  nylon: { roughness: 0.72, clearcoat: 0, clearcoatRoughness: 0.5, sheen: 0.3, sheenRoughness: 0.6, bump: 'flat', bumpScale: 0, detail: 0 },
-  textile: { roughness: 0.92, clearcoat: 0, clearcoatRoughness: 0.5, sheen: 0.5, sheenRoughness: 0.6, bump: 'flat', bumpScale: 0, detail: 0 },
-  tab: { roughness: 0.5, clearcoat: 0.15, clearcoatRoughness: 0.5, sheen: 0, sheenRoughness: 0.5, bump: 'flat', bumpScale: 0, detail: 0 },
+  lace: { roughness: 0.88, clearcoat: 0, clearcoatRoughness: 0.5, sheen: 0.4, sheenRoughness: 0.7, bump: 'weave', bumpScale: 0.5, detail: 0.12 },
+  nylon: { roughness: 0.72, clearcoat: 0, clearcoatRoughness: 0.5, sheen: 0.3, sheenRoughness: 0.6, bump: 'weave', bumpScale: 0.35, detail: 0.1 },
+  textile: { roughness: 0.92, clearcoat: 0, clearcoatRoughness: 0.5, sheen: 0.5, sheenRoughness: 0.6, bump: 'weave', bumpScale: 0.5, detail: 0.14 },
+  tab: { roughness: 0.5, clearcoat: 0.15, clearcoatRoughness: 0.5, sheen: 0, sheenRoughness: 0.5, bump: 'grain', bumpScale: 0.9, detail: 0.08 },
 }
 
-// Parts with a user-selectable surface use procedural bump maps; every other
-// part keeps the scanned/modelled normal map from the source model.
+// Parts with a user-selectable surface. Every part but the sole and the Air
+// unit also gets a procedural bump (grain or weave) on top of the model's own
+// normal map.
 export const SELECTABLE = ['upper', 'swoosh']
+export const NO_BUMP = ['sole', 'air']
+// world-space size of one texture tile (the shoe is 3 units, ~30 cm, long)
+export const TILE = { grain: 1.0, suede: 0.35, mesh: 0.3, weave: 0.3, flat: 1 }
 export const FIXED_SURFACE = { overlay: 'leather', sole: 'rubber', laces: 'lace', tongue: 'nylon', heelTab: 'tab', lining: 'textile' }
 export const surfaceFor = (part, design) => design.materials[part] || FIXED_SURFACE[part] || 'leather'
 
@@ -129,5 +133,7 @@ export function applyState(m, st) {
     if (m.bumpMap !== tex) m.bumpMap = tex
     m.bumpScale = cur.bumpScale * st.fade
     m.userData.uniforms.uDetail.value = cur.detail * st.fade
+    // same physical grain size on every mesh, whatever its UV layout
+    m.userData.uniforms.uRepeat.value = (m.userData.uvScale || 3) / TILE[cur.bump]
   }
 }
