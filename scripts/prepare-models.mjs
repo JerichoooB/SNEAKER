@@ -135,7 +135,7 @@ async function buildModel(id, cfg) {
     const buf = await detailMap(img, prims, pis, tris)
     for (const pi of pis) detail.set(pi, buf)
     if (prims[pis[0]].normal) {
-      const nb = await sharp(Buffer.from(prims[pis[0]].normal.data)).resize(TEX, TEX).jpeg({ quality: 82 }).toBuffer()
+      const nb = await sharp(Buffer.from(prims[pis[0]].normal.data)).resize(TEX, TEX, { kernel: 'lanczos3' }).jpeg({ quality: 92, mozjpeg: true }).toBuffer()
       for (const pi of pis) normals.set(pi, nb)
     }
   }
@@ -310,11 +310,10 @@ async function detailMap(img, prims, pis, tris) {
     const mean = mLum[i] / Math.max(1e-4, mCov[i])
     // the floor keeps 8-bit steps in near-black leather from turning into bands
     const E = 0.12
-    const d = Math.pow((lum[i] + E) / (mean + E), 0.7)
+    const d = Math.pow((lum[i] + E) / (mean + E), 0.85)
     out[i] = Math.max(40, Math.min(200, Math.round(d * 128)))
   }
-  const blurred = await sharp(out, { raw: { width: S, height: S, channels: 1 } }).blur(0.6).raw().toBuffer()
-  return sharp(blurred, { raw: { width: S, height: S, channels: 1 } }).jpeg({ quality: 86 }).toBuffer()
+  return sharp(out, { raw: { width: S, height: S, channels: 1 } }).jpeg({ quality: 93, mozjpeg: true }).toBuffer()
 }
 
 // separable box blur with clamped edges

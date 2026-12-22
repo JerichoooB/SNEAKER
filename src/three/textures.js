@@ -23,7 +23,7 @@ function toTexture(c, repeat = 1) {
   const t = new THREE.CanvasTexture(c)
   t.wrapS = t.wrapT = THREE.RepeatWrapping
   t.repeat.set(repeat, repeat)
-  t.anisotropy = 4
+  t.anisotropy = 8
   t.colorSpace = THREE.NoColorSpace
   return t
 }
@@ -162,7 +162,7 @@ export function makeHeelText() {
   c.height = 256
   const tex = new THREE.CanvasTexture(c)
   tex.colorSpace = THREE.SRGBColorSpace
-  tex.anisotropy = 4
+  tex.anisotropy = 8
   return {
     tex,
     draw(ink, text) {

@@ -122,12 +122,13 @@ function Rig({ apiRef, selected, reducedMotion, onFirstFrame, modelId }) {
 
 // Renders the current view to a PNG on a clean background.
 function capture(gl, scene, camera) {
-  const hidden = []
+  // no selection highlight in saved images
+  const lit = []
   scene.traverse((o) => {
-    if (o.name === 'outline' && o.visible) {
-      o.visible = false
-      hidden.push(o)
-    }
+    const m = o.material
+    const u = m?.userData?.uniforms?.uHighlight
+    if (u && u.value > 0) { lit.push([u, u.value]); u.value = 0 }
+    if (m?.emissive && m.emissive.getHex() !== 0) { lit.push([m, m.emissive.clone()]); m.emissive.set(0) }
   })
   const prevRatio = gl.getPixelRatio()
   gl.setPixelRatio(Math.min(3, Math.max(2, prevRatio)))
@@ -147,16 +148,36 @@ function capture(gl, scene, camera) {
   const w = src.width * scale, h = src.height * scale
   g.drawImage(src, (W - w) / 2, (H - h) / 2, w, h)
   gl.setPixelRatio(prevRatio)
-  hidden.forEach((o) => (o.visible = true))
+  for (const [t, v] of lit) {
+    if (t.isMaterial) t.emissive.copy(v)
+    else t.value = v
+  }
   return out
 }
 
-function Lights() {
+function Lights({ shadows }) {
   return (
     <>
-      <ambientLight intensity={0.45} />
-      <directionalLight position={[4, 6, 5]} intensity={1.1} />
-      <Environment resolution={256} frames={1}>
+      <ambientLight intensity={0.28} />
+      {/* soft key light; on desktop it casts shadows onto the shoe itself
+          (laces on the tongue, the collar, the Swoosh edge) */}
+      <directionalLight
+        position={[3.5, 6, 4.5]}
+        intensity={1.35}
+        castShadow={shadows}
+        shadow-mapSize={[2048, 2048]}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.025}
+        shadow-radius={6}
+        shadow-camera-left={-2.4}
+        shadow-camera-right={2.4}
+        shadow-camera-top={2.4}
+        shadow-camera-bottom={-2.4}
+        shadow-camera-near={1}
+        shadow-camera-far={16}
+      />
+      <directionalLight position={[-4, 2.5, -3]} intensity={0.35} />
+      <Environment resolution={512} frames={1}>
         <group rotation={[-Math.PI / 3, 0, 1]}>
           <Lightformer form="rect" intensity={4} position={[0, 5, -9]} scale={[10, 10, 1]} />
           <Lightformer form="rect" intensity={2} rotation-y={Math.PI / 2} position={[-5, 1, -1]} scale={[50, 2, 1]} />
@@ -179,6 +200,7 @@ export default function Scene({ apiRef, design, selected, hovered, outlines = tr
   return (
     <Canvas
       className="stage-canvas"
+      shadows={lowPower ? false : 'percentage'}
       frameloop={active ? 'always' : 'never'}
       dpr={lowPower ? [1, 1.5] : [1, 2]}
       gl={{ antialias: !lowPower, alpha: true, preserveDrawingBuffer: false, powerPreference: 'high-performance' }}
@@ -189,7 +211,7 @@ export default function Scene({ apiRef, design, selected, hovered, outlines = tr
       }}
       onDoubleClick={() => apiRef.current?.reset()}
     >
-      <Lights />
+      <Lights shadows={!lowPower} />
       <Suspense fallback={null}>
         <Shoe design={design} selected={outlines ? selected : null} hovered={outlines ? hovered : null} onSelect={onSelect} onHover={onHover} reducedMotion={reducedMotion} />
         <Rig

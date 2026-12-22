@@ -24,6 +24,8 @@ export const surfaceFor = (part, design) => design.materials[part] || FIXED_SURF
 
 const NUMERIC = ['roughness', 'clearcoat', 'clearcoatRoughness', 'sheen', 'sheenRoughness']
 const WHITE = new THREE.Color('#ffffff')
+// linear-space highlight colour (a clear blue that reads on white and black)
+export const HL_COLOR = new THREE.Color('#2f6bff')
 const tmp = new THREE.Color()
 
 // Animated state for one part, shared by all of its meshes and all models.
@@ -53,27 +55,31 @@ export function stepState(st, targetHex, targetSurface, k) {
 // map (stitches, seams, ambient occlusion) multiplied over the chosen colour.
 export function createMeshMaterial({ shade, normal, procedural, repeat = 6 }) {
   const m = new THREE.MeshPhysicalMaterial({ metalness: 0, roughness: 0.6 })
+  // sharper at grazing angles (three.js clamps to what the GPU supports)
+  for (const t of [shade, normal]) if (t) t.anisotropy = 8
   if (shade) {
     shade.colorSpace = THREE.NoColorSpace
     m.map = shade
   }
-  if (normal && !procedural) {
+  if (normal) {
     m.normalMap = normal
     m.normalScale = new THREE.Vector2(1, 1)
   }
   m.sheenColor = new THREE.Color('#ffffff')
-  const uniforms = { uDetail: { value: 0 }, uRepeat: { value: repeat } }
+  const uniforms = { uDetail: { value: 0 }, uRepeat: { value: repeat }, uHighlight: { value: 0 }, uHlColor: { value: HL_COLOR } }
   m.userData.uniforms = uniforms
   m.userData.procedural = procedural
   if (procedural) m.bumpMap = getTextures().flat
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uDetail = uniforms.uDetail
     shader.uniforms.uRepeat = uniforms.uRepeat
+    shader.uniforms.uHighlight = uniforms.uHighlight
+    shader.uniforms.uHlColor = uniforms.uHlColor
     shader.vertexShader = shader.vertexShader
       .replace('void main() {', 'uniform float uRepeat;\nvoid main() {')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_BUMPMAP\n vBumpMapUv *= uRepeat;\n#endif')
     shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', 'uniform float uDetail;\nvoid main() {')
+      .replace('void main() {', 'uniform float uDetail;\nuniform float uHighlight;\nuniform vec3 uHlColor;\nvoid main() {')
       .replace(
         '#include <map_fragment>',
         [
@@ -83,6 +89,29 @@ export function createMeshMaterial({ shade, normal, procedural, repeat = 6 }) {
           '#ifdef USE_BUMPMAP',
           ' diffuseColor.rgb *= mix(1.0, 0.3 + 0.7 * texture2D(bumpMap, vBumpMapUv).r, uDetail);',
           '#endif',
+        ].join('\n'),
+      )
+      // the model's normal map (stitching, panel edges) and the procedural
+      // grain together: three.js applies only one of them by default
+      .replace(
+        '#include <normal_fragment_maps>',
+        [
+          '#include <normal_fragment_maps>',
+          '#if defined(USE_BUMPMAP) && defined(USE_NORMALMAP_TANGENTSPACE)',
+          ' normal = perturbNormalArb(-vViewPosition, normal, dHdxy_fwd(), faceDirection);',
+          '#endif',
+        ].join('\n'),
+      )
+      // selection highlight: a soft rim on the part's own edges plus a faint
+      // tint, drawn in the part's material so it can never come apart
+      .replace(
+        '#include <opaque_fragment>',
+        [
+          'if (uHighlight > 0.001) {',
+          ' float rim = 1.0 - abs(dot(normal, normalize(vViewPosition)));',
+          ' outgoingLight = mix(outgoingLight, uHlColor, uHighlight * 0.6 * pow(rim, 5.0));',
+          '}',
+          '#include <opaque_fragment>',
         ].join('\n'),
       )
   }

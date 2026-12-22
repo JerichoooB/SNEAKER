@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { useGLTF, Outlines } from '@react-three/drei'
+import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { DecalGeometry } from 'three/examples/jsm/geometries/DecalGeometry.js'
-import { createPartState, stepState, createMeshMaterial, applyState, surfaceFor, SELECTABLE } from './materials.js'
+import { createPartState, stepState, createMeshMaterial, applyState, surfaceFor, SELECTABLE, HL_COLOR } from './materials.js'
 import { makeHeelText } from './textures.js'
 import { MODELS, PARTS, luminance } from '../data.js'
 
@@ -149,9 +149,18 @@ export default function Shoe({ design, selected, hovered, onSelect, onHover, red
       const steps = instant ? 20 : 1
       for (let i = 0; i < steps; i++) stepState(states[part], design.colors[part], target, k)
     }
+    // highlight: full for the selected part, softer for the hovered one
+    const hk = instant ? 1 : 1 - Math.exp(-dt * 10)
     for (const m of meshes) {
-      if (m.part === 'air') m.material.color.copy(states.air.color)
-      else applyState(m.material, states[m.part])
+      const target = m.part === selected ? 0.8 : m.part === hovered ? 0.4 : 0
+      m.hl = (m.hl || 0) + (target - (m.hl || 0)) * hk
+      if (m.part === 'air') {
+        m.material.color.copy(states.air.color)
+        m.material.emissive.copy(HL_COLOR).multiplyScalar(m.hl * 0.6)
+      } else {
+        applyState(m.material, states[m.part])
+        m.material.userData.uniforms.uHighlight.value = m.hl
+      }
     }
     // heel text ink follows the colour under it
     if (decal) {
@@ -180,7 +189,6 @@ export default function Shoe({ design, selected, hovered, onSelect, onHover, red
     const part = e.object.userData.part
     if (part) onSelect(part)
   }
-  const outlineColor = (part) => (luminance(design.colors[part]) > 0.45 ? '#111111' : '#ffffff')
   return (
     <group rotation={[0.12, 0, 0.07]}>
       <group ref={group}>
@@ -194,20 +202,15 @@ export default function Shoe({ design, selected, hovered, onSelect, onHover, red
             scale={scale}
             userData={{ part }}
             renderOrder={part === 'air' ? 2 : 0}
+            castShadow={part !== 'air'}
+            receiveShadow={part !== 'air'}
             onClick={pick}
             onPointerOver={(e) => {
               e.stopPropagation()
               onHover(part)
             }}
             onPointerOut={() => onHover(null)}
-          >
-            {selected === part && part !== 'air' && (
-              <Outlines name="outline" screenspace thickness={2.5} color={outlineColor(part)} opacity={0.85} transparent angle={0.5} />
-            )}
-            {selected !== part && hovered === part && part !== 'air' && (
-              <Outlines name="outline" screenspace thickness={1.5} color="#777777" opacity={0.5} transparent angle={0.5} />
-            )}
-          </mesh>
+          />
         ))}
         {decal && design.text && (
           <mesh geometry={decal.geometry} renderOrder={3} raycast={() => null}>
