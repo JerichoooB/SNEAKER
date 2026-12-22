@@ -92,7 +92,9 @@ variables.
 ## Models and the asset pipeline
 
 The shipped models in `public/models/` are already processed (meshopt
-geometry, JPEG textures, UVs kept; the full source detail is kept, so the Air Force 1 is about 10 MB). You only need the steps
+geometry, JPEG textures, UVs kept; the full source detail is kept, so the Air Force 1 is about 12 MB). Each
+model also ships as `<model>.glb.gz`, which the app downloads and unpacks in the
+browser (same bytes, about 30% less to transfer). You only need the steps
 below to rebuild them.
 
 1. `npm run models:download` downloads the source GLBs from Sketchfab into

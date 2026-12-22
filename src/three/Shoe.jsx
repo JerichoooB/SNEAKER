@@ -57,6 +57,34 @@ function useMeshes(gltf) {
   }, [gltf])
 }
 
+// Models ship gzipped (model.glb.gz): the browser unpacks them with the
+// built-in DecompressionStream, so the GLB it parses is byte-identical to
+// model.glb with ~30% less to download. If a host already decoded the gzip
+// on the way (Content-Encoding), the bytes are used as they are.
+const GZ = typeof DecompressionStream !== 'undefined'
+export const modelUrl = (file) => (GZ ? file + '.gz' : file)
+function gunzipLoader(loader) {
+  if (!GZ || loader.__gz) return
+  loader.__gz = true
+  const load = loader.load.bind(loader)
+  loader.load = (url, onLoad, onProgress, onError) => {
+    if (!url.endsWith('.gz')) return load(url, onLoad, onProgress, onError)
+    fetch(url)
+      .then((r) => {
+        if (!r.ok) throw new Error(`${url}: ${r.status}`)
+        return r.arrayBuffer()
+      })
+      .then((buf) => {
+        const b = new Uint8Array(buf, 0, 2)
+        if (b[0] !== 0x1f || b[1] !== 0x8b) return buf
+        return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+      })
+      .then((buf) => loader.parse(buf, url.slice(0, url.lastIndexOf('/') + 1), onLoad, onError))
+      .catch((e) => onError?.(e))
+  }
+}
+const useModel = (file) => useGLTF(modelUrl(file), false, true, gunzipLoader)
+
 // World units per UV unit of a mesh (area-weighted over a sample of its
 // triangles), so procedural textures can be sized in world space.
 function uvScale(geometry, scale) {
@@ -141,7 +169,7 @@ function useHeelDecal(meshes) {
 
 export default function Shoe({ design, selected, hovered, onSelect, onHover, reducedMotion }) {
   const model = MODELS.find((m) => m.id === design.model) || MODELS[0]
-  const gltf = useGLTF(model.file)
+  const gltf = useModel(model.file)
   const states = usePartStates(design)
   const meshes = useMeshes(gltf)
   const decal = useHeelDecal(meshes)
@@ -247,4 +275,4 @@ export default function Shoe({ design, selected, hovered, onSelect, onHover, red
   )
 }
 
-export const preloadModels = () => MODELS.forEach((m) => useGLTF.preload(m.file))
+export const preloadModels = () => MODELS.forEach((m) => useGLTF.preload(modelUrl(m.file), false, true, gunzipLoader))
