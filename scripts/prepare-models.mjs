@@ -7,7 +7,8 @@
 //   * replaces each colour texture with a high-pass shading map
 //     ("detail"), so any new colour keeps the original stitching and shadows
 //   * compresses with gltf-transform (meshopt geometry, JPEG textures)
-import { mkdirSync, existsSync } from 'node:fs'
+import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { gzipSync } from 'node:zlib'
 import { Document, NodeIO } from '@gltf-transform/core'
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
 import { meshopt, prune, dedup, weld } from '@gltf-transform/functions'
@@ -164,12 +165,23 @@ async function buildModel(id, cfg) {
   for (const part of parts) {
     const node = doc.createNode(part).setExtras({ part })
     const mesh = doc.createMesh(part)
-    for (const pi of [...new Set(tris.filter((r) => r.part === part).map((r) => r.p))]) {
-      const list = tris.filter((r) => r.part === part && r.p === pi)
-      const p = prims[pi]
+    // one primitive per part and texture set (fewer draw calls), not one
+    // per source mesh
+    const texId = new Map()
+    const tid = (buf) => (buf ? (texId.has(buf) || texId.set(buf, texId.size), texId.get(buf)) : -1)
+    const groups = new Map()
+    for (const r of tris) {
+      if (r.part !== part) continue
+      const key = tid(detail.get(r.p)) + ',' + tid(normals.get(r.p))
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key).push(r)
+    }
+    for (const list of groups.values()) {
+      const pi = list[0].p
       const n = list.length * 3
       const P = new Float32Array(n * 3), N = new Float32Array(n * 3), U = new Float32Array(n * 2)
       list.forEach((r, j) => {
+        const p = prims[r.p]
         for (let v = 0; v < 3; v++) {
           const vi = p.idx[r.t * 3 + v], o = (j * 3 + v)
           const q = frame.apply([p.P[vi * 3], p.P[vi * 3 + 1], p.P[vi * 3 + 2]])
@@ -195,8 +207,12 @@ async function buildModel(id, cfg) {
     root.addChild(node)
   }
   doc.getRoot().getAsset().copyright = cfg.copyright || ''
-  await doc.transform(weld(), dedup(), prune({ keepAttributes: true }), meshopt({ encoder: MeshoptEncoder, level: 'medium' }))
+  await doc.transform(weld(), dedup())
+  await doc.transform(prune({ keepAttributes: true }), meshopt({ encoder: MeshoptEncoder, level: 'medium' }))
   await io.write(`${OUT}${id}.glb`, doc)
+  // A gzipped copy the app downloads and unpacks in the browser: the exact
+  // same bytes, ~30% less to transfer (static hosts rarely gzip .glb).
+  writeFileSync(`${OUT}${id}.glb.gz`, gzipSync(readFileSync(`${OUT}${id}.glb`), { level: 9 }))
   console.log(id, counts)
 }
 
