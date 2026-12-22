@@ -14,10 +14,10 @@ Vercel.
 ## Features
 
 - **Three shoes:** a low-top court shoe (Air Force 1 Low), a runner with a
-  visible Air unit (Air Max 1) and a high-top (Air Jordan 1 High). The switcher
+  visible Air unit (Air Max 90) and a high-top (Air Jordan 1 High). The switcher
   at the top shows 3D-rendered thumbnails and has a Next button.
 - **Parts:** upper / toe box, Swoosh, overlays, sole / midsole, laces, tongue,
-  heel tab and lining, plus the Air unit on the Air Max 1. Click a part on the
+  heel tab and lining, plus the Air unit on the Air Max 90. Click a part on the
   shoe or pick it from the list. The selected part gets an outline and the
   camera eases to it.
 - **Colours:** 10–12 Nike-named swatches per part (sole and Air unit have their
@@ -92,7 +92,7 @@ variables.
 ## Models and the asset pipeline
 
 The shipped models in `public/models/` are already processed (meshopt
-geometry, JPEG textures, UVs kept, each under 2 MB). You only need the steps
+geometry, JPEG textures, UVs kept; the full source detail is kept, so the Air Force 1 is about 10 MB). You only need the steps
 below to rebuild them.
 
 1. `npm run models:download` downloads the source GLBs from Sketchfab into
@@ -117,8 +117,8 @@ pieces and UV islands to parts.
 3D models, all licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 They were recoloured, split into parts and compressed for this project:
 
-- [Nike Air Force 1](https://sketchfab.com/3d-models/nike-air-force-1-b580fb8a337e4609807185f1fab2f305) by misterdude
-- [Nike Air Max 1 Low Poly](https://sketchfab.com/3d-models/nike-air-max-1-low-poly-91c9af4fcc4a415583ad93c791601094) by caseybrandonmcbride
+- [Nike Air force 1](https://sketchfab.com/3d-models/nike-air-force-1-dc13b616608342909c798d57a313798f) by freemen (lox148822847)
+- [Air Max 90](https://sketchfab.com/3d-models/air-max-90-d488199cd7e540cf9e99cff339af540d) by offshoreclipping
 - [Air Jordan 1](https://sketchfab.com/3d-models/air-jordan-1-a4b434181fbb48008ad460722fd53725) by makoto (lu87813)
 
 Also used:

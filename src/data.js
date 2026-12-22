@@ -14,12 +14,12 @@ export const MODELS = [
     thumb: '/thumbs/af1.webp',
   },
   {
-    id: 'am1',
-    name: 'Air Max 1',
+    id: 'am90',
+    name: 'Air Max 90',
     kicker: 'Visible Air running icon',
-    price: 150,
-    file: '/models/am1.glb',
-    thumb: '/thumbs/am1.webp',
+    price: 140,
+    file: '/models/am90.glb',
+    thumb: '/thumbs/am90.webp',
   },
   {
     id: 'aj1',
@@ -35,13 +35,13 @@ export const MODELS = [
 export const PARTS = [
   { id: 'upper', label: 'Upper / Toe Box', short: 'Upper', material: true },
   { id: 'swoosh', label: 'Swoosh', short: 'Swoosh', material: true },
-  { id: 'overlay', label: 'Overlays', short: 'Overlays', only: ['af1', 'am1', 'aj1'] },
+  { id: 'overlay', label: 'Overlays', short: 'Overlays', only: ['af1', 'am90', 'aj1'] },
   { id: 'sole', label: 'Sole / Midsole', short: 'Sole' },
   { id: 'laces', label: 'Laces', short: 'Laces' },
   { id: 'tongue', label: 'Tongue', short: 'Tongue' },
   { id: 'heelTab', label: 'Heel Tab', short: 'Heel' },
   { id: 'lining', label: 'Lining', short: 'Lining' },
-  { id: 'air', label: 'Air Unit', short: 'Air', only: ['am1'] },
+  { id: 'air', label: 'Air Unit', short: 'Air', only: ['am90'] },
 ]
 
 export const partsFor = (modelId) => PARTS.filter((p) => !p.only || p.only.includes(modelId))
@@ -165,7 +165,8 @@ export const price = (d) => {
 // URL encoding: ?d=<model>.<8 colours as hex>.<upper mat><swoosh mat>.<text>
 // e.g. ?d=f.f4f4f2141414....ll.MAX
 // ---------------------------------------------------------------------------
-const MODEL_CODES = { af1: 'f', am1: 'm', aj1: 'j' }
+// 'm' was the Air Max 1; old links now open the Air Max 90
+const MODEL_CODES = { af1: 'f', am90: 'm', aj1: 'j' }
 const MAT_CODES = { leather: 'l', suede: 's', mesh: 'm', canvas: 'c', patent: 'p' }
 const invert = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [v, k]))
 

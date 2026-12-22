@@ -6,8 +6,8 @@ export default function Footer() {
       </p>
       <p className="credits">
         3D models (CC BY 4.0, recoloured and split into parts):{' '}
-        <a href="https://sketchfab.com/3d-models/nike-air-force-1-b580fb8a337e4609807185f1fab2f305" target="_blank" rel="noopener noreferrer">Nike Air Force 1</a> by misterdude,{' '}
-        <a href="https://sketchfab.com/3d-models/nike-air-max-1-low-poly-91c9af4fcc4a415583ad93c791601094" target="_blank" rel="noopener noreferrer">Nike Air Max 1 Low Poly</a> by caseybrandonmcbride,{' '}
+        <a href="https://sketchfab.com/3d-models/nike-air-force-1-dc13b616608342909c798d57a313798f" target="_blank" rel="noopener noreferrer">Nike Air force 1</a> by freemen,{' '}
+        <a href="https://sketchfab.com/3d-models/air-max-90-d488199cd7e540cf9e99cff339af540d" target="_blank" rel="noopener noreferrer">Air Max 90</a> by offshoreclipping,{' '}
         <a href="https://sketchfab.com/3d-models/air-jordan-1-a4b434181fbb48008ad460722fd53725" target="_blank" rel="noopener noreferrer">Air Jordan 1</a> by makoto. Swoosh path: Simple Icons (CC0). Fonts: Anton &amp; Inter (SIL OFL). Prices are illustrative; nothing is for sale here.
       </p>
     </footer>
