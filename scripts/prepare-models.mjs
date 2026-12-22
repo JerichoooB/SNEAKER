@@ -23,29 +23,30 @@ const TEX = 1024
 // (dev/islands.html). Keys are `m<primitive>i<island>`.
 const CONFIG = {
   af1: {
-    src: 'af1.glb',
-    pieces: { m0i0: 'sole', m0i1: 'swoosh', m0i2: 'swoosh', m0i19: 'sole', m0i20: 'sole', m0i21: 'sole', m0i22: 'sole', m0i23: 'sole', m0i3: 'upper' },
-    fallback: 'laces',
-    // the upper is one welded piece: split it by UV island (leather panel),
-    // biggest first. Found with dev/islands.mjs <src> <out> m0i3.
-    uvIslands: {
-      m0i3: ['heelTab', 'overlay', 'overlay', 'heelTab', 'lining', 'upper', 'tongue', 'overlay', 'overlay', 'overlay', 'upper', 'upper', 'lining', 'lining'],
-    },
+    src: 'af1lox.glb',
+    pieces: {},
+    meshFallback: { 0: 'sole', 1: 'sole', 2: 'sole', 3: 'sole', 4: 'sole', 5: 'lining', 6: 'sole', 85: 'heelTab', 86: 'heelTab', 87: 'heelTab', 88: 'heelTab', 89: 'swoosh', 90: 'swoosh', 91: 'laces', 92: 'laces', 93: 'laces', 94: 'laces', 95: 'laces', 96: 'laces', 97: 'laces', 98: 'laces', 99: 'laces', 100: 'laces', 101: 'laces', 102: 'laces', 103: 'laces', 104: 'overlay', 105: 'upper', 106: 'overlay', 107: 'lining', 108: 'lining', 109: 'upper', 110: 'overlay', 111: 'tongue', 112: 'tongue', 113: 'lining', 114: 'lining', 115: 'upper', 116: 'overlay', 117: 'overlay', 118: 'overlay', 119: 'overlay', 120: 'overlay', 121: 'overlay' },
+    // meshes 7-84 are the 3D topstitching: each stitch takes the part of the
+    // panel it sits on, so it recolours with that panel
+    nearest: [7, 84],
+    fallback: 'upper',
     split: {},
   },
-  am1: {
-    src: 'am1.glb',
-    pieces: {
-      m0i0: 'lining',
-      m1i0: 'tongue', m1i1: 'heelTab', m1i2: 'lining', m1i3: 'lining',
-      m3i0: 'laces',
-      m4i0: 'lining', m4i1: 'overlay', m4i2: 'overlay', m4i3: 'tongue', m4i4: 'tongue', m4i5: 'upper', m4i6: 'upper', m4i7: 'upper',
-      m4i8: 'overlay', m4i9: 'overlay', m4i10: 'swoosh', m4i11: 'swoosh',
-      m5i0: 'upper', m5i1: 'upper', m5i2: 'overlay', m5i3: 'overlay', m5i4: 'overlay', m5i5: 'overlay', m5i6: 'overlay', m5i7: 'upper',
-      m6i0: 'sole', m7i0: 'sole', m8i0: 'sole', m8i1: 'sole', m9i0: 'sole', m10i0: 'sole',
-      m11i0: 'air', m11i1: 'air', m11i2: 'air',
+  am90: {
+    src: 'am90.glb',
+    // one mesh per piece, so the map is by mesh (dev/islands.html)
+    pieces: {},
+    meshFallback: {
+      0: 'sole', 1: 'sole', 2: 'sole', 8: 'sole', 9: 'sole', 12: 'sole', 14: 'sole',
+      3: 'air', 4: 'air', 5: 'air', 6: 'air',
+      7: 'laces',
+      10: 'overlay', 11: 'overlay', 13: 'overlay', 15: 'overlay', 18: 'overlay',
+      16: 'upper', 17: 'upper', 19: 'upper',
+      20: 'lining', 21: 'lining', 25: 'lining', 27: 'lining',
+      22: 'tongue', 24: 'tongue',
+      23: 'heelTab',
+      26: 'swoosh',
     },
-    meshFallback: { 2: 'upper' },
     fallback: 'upper',
     split: {},
   },
@@ -61,6 +62,7 @@ const CONFIG = {
     uvIslands: { m0i2: ['lining', 'upper', 'tongue', 'lining'] },
     split: { sole: true },
   },
+
 }
 
 await MeshoptEncoder.ready
@@ -84,6 +86,7 @@ async function buildModel(id, cfg) {
   // ---- 1. collect triangles with labels from the piece map --------------
   const tris = [] // { p: prim index, t: tri index, part }
   for (const [pi, p] of prims.entries()) {
+    if (cfg.skipPrims?.(pi)) continue
     const ext = extent(p.P)
     const { triIsland } = islands(p.P, p.idx, ext * 1e-4)
     const uvPart = new Map() // tri -> part, for pieces split by UV island
@@ -102,6 +105,8 @@ async function buildModel(id, cfg) {
       tris.push({ p: pi, t, part, c })
     }
   }
+
+  if (cfg.nearest) assignNearest(prims, tris, (pi) => pi >= cfg.nearest[0] && pi <= cfg.nearest[1])
 
   // ---- 2. align: PCA in the ground plane, toe = lower end, centre & scale -
   const pts = tris.map((r) => r.c)
@@ -204,6 +209,31 @@ function splitRule(part, [u, h, w], n) {
   return part
 }
 
+// Gives triangles of the matching primitives the part of the closest other
+// triangle (centroid distance, on a uniform grid).
+function assignNearest(prims, tris, match) {
+  const src = tris.filter((r) => !match(r.p)), dst = tris.filter((r) => match(r.p))
+  if (!src.length || !dst.length) return
+  const b = bounds(src.map((r) => r.c))
+  const cell = Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) / 400
+  const key = (c) => c.map((v, k) => Math.floor((v - b.min[k]) / cell)).join(',')
+  const grid = new Map()
+  for (const r of src) { const k = key(r.c); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(r) }
+  for (const r of dst) {
+    const [x, y, z] = r.c.map((v, k) => Math.floor((v - b.min[k]) / cell))
+    let best = null, bd = Infinity
+    for (let ring = 1; ring <= 12 && !best; ring++) {
+      for (let i = -ring; i <= ring; i++) for (let j = -ring; j <= ring; j++) for (let k = -ring; k <= ring; k++) {
+        for (const o of grid.get(`${x + i},${y + j},${z + k}`) || []) {
+          const d = (o.c[0] - r.c[0]) ** 2 + (o.c[1] - r.c[1]) ** 2 + (o.c[2] - r.c[2]) ** 2
+          if (d < bd) { bd = d; best = o }
+        }
+      }
+    }
+    if (best) r.part = best.part
+  }
+}
+
 // UV islands of a piece: triangles joined by shared (unwelded) vertices,
 // largest first. Same order as dev/islands.mjs prints them.
 function uvGroups(idx, tris) {
@@ -281,7 +311,12 @@ async function detailMap(img, prims, pis, tris) {
   const samp = sampler(img)
   const partOf = new Int16Array(S * S).fill(-1)
   const names = []
-  for (const r of tris) {
+  // A tiled texture (fabric repeated across the mesh) is a pattern, not an
+  // atlas: every texel counts as covered and nothing is rasterised.
+  let span = 0
+  for (const pi of pis) { const U = prims[pi].U; let a = Infinity, b = -Infinity; for (let i = 0; i < U.length; i++) { a = Math.min(a, U[i]); b = Math.max(b, U[i]) } span = Math.max(span, b - a) }
+  if (span > 1.5) partOf.fill(0)
+  else for (const r of tris) {
     if (!pis.includes(r.p)) continue
     let id = names.indexOf(r.part)
     if (id < 0) { names.push(r.part); id = names.length - 1 }
