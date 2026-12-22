@@ -4,7 +4,7 @@
 //   * labels every triangle with a configurator part (upper, swoosh, sole, ...)
 //     from the source mesh pieces plus a few geometric rules
 //   * writes one node per part (one primitive per source texture), keeping UVs
-//   * replaces each colour texture with a per-part normalised shading map
+//   * replaces each colour texture with a high-pass shading map
 //     ("detail"), so any new colour keeps the original stitching and shadows
 //   * compresses with gltf-transform (meshopt geometry, JPEG textures)
 import { mkdirSync, existsSync } from 'node:fs'
@@ -26,7 +26,12 @@ const CONFIG = {
     src: 'af1.glb',
     pieces: { m0i0: 'sole', m0i1: 'swoosh', m0i2: 'swoosh', m0i19: 'sole', m0i20: 'sole', m0i21: 'sole', m0i22: 'sole', m0i23: 'sole', m0i3: 'upper' },
     fallback: 'laces',
-    split: { upper: true },
+    // the upper is one welded piece: split it by UV island (leather panel),
+    // biggest first. Found with dev/islands.mjs <src> <out> m0i3.
+    uvIslands: {
+      m0i3: ['heelTab', 'overlay', 'overlay', 'heelTab', 'lining', 'upper', 'tongue', 'overlay', 'overlay', 'overlay', 'upper', 'upper', 'lining', 'lining'],
+    },
+    split: {},
   },
   am1: {
     src: 'am1.glb',
@@ -53,7 +58,8 @@ const CONFIG = {
     },
     meshFallback: { 1: 'laces' },
     fallback: 'upper',
-    split: { upper: true, sole: true },
+    uvIslands: { m0i2: ['lining', 'upper', 'tongue', 'lining'] },
+    split: { sole: true },
   },
 }
 
@@ -80,11 +86,19 @@ async function buildModel(id, cfg) {
   for (const [pi, p] of prims.entries()) {
     const ext = extent(p.P)
     const { triIsland } = islands(p.P, p.idx, ext * 1e-4)
+    const uvPart = new Map() // tri -> part, for pieces split by UV island
+    for (const [key, list] of Object.entries(cfg.uvIslands || {})) {
+      const m = /^m(\d+)i(\d+)$/.exec(key)
+      if (+m[1] !== pi) continue
+      const pieceTris = []
+      for (let t = 0; t < triIsland.length; t++) if (triIsland[t] === +m[2]) pieceTris.push(t)
+      uvGroups(p.idx, pieceTris).forEach((g, u) => { for (const t of g) uvPart.set(t, list[u] || null) })
+    }
     for (let t = 0; t < p.idx.length / 3; t++) {
       const c = centroid(p, t)
       if (cfg.keep && !cfg.keep(c)) continue
       const key = `m${pi}i${triIsland[t]}`
-      const part = cfg.pieces[key] || cfg.meshFallback?.[pi] || cfg.fallback
+      const part = uvPart.get(t) || cfg.pieces[key] || cfg.meshFallback?.[pi] || cfg.fallback
       tris.push({ p: pi, t, part, c })
     }
   }
@@ -98,11 +112,11 @@ async function buildModel(id, cfg) {
   const norm = (q) => [(q[0] - bb.min[0]) / L, (q[1] - bb.min[1]) / H, (q[2] - (bb.min[2] + bb.max[2]) / 2) / (W / 2)]
   for (const r of tris) r.n = norm(r.q)
 
-  // ---- 3. geometric splits for single-piece uppers -----------------------
+  // ---- 3. geometric splits (the sock liner inside a one-piece sole) -----------------------
   for (const r of tris) {
     if (!cfg.split[r.part]) continue
     const nrm = frame.dir(faceNormal(prims[r.p], r.t))
-    r.part = splitRule(r.part, r.n, nrm, id)
+    r.part = splitRule(r.part, r.n, nrm)
   }
 
   // ---- 4. detail textures, one per source texture ------------------------
@@ -181,26 +195,25 @@ async function buildModel(id, cfg) {
 }
 
 // ---------------------------------------------------------------------------
-function splitRule(part, [u, h, w], n, id) {
+function splitRule(part, [u, h, w], n) {
   const aw = Math.abs(w)
-  const inward = n[2] * Math.sign(w || 1) < -0.35
   if (part === 'sole') {
     // the sock liner sits inside the shoe, facing up
     return n[1] > 0.6 && h > 0.08 && aw < 0.75 && u > 0.04 && u < 0.96 ? 'lining' : 'sole'
   }
-  // upper: carve out lining, tongue and heel tab
-  if (id === 'af1') {
-    if (n[1] > 0.6 && h < 0.3) return 'lining' // insole area
-    if (u < 0.06 && h > 0.5 && aw < 0.45 && n[0] < -0.4) return 'heelTab'
-    if (u > 0.32 && u < 0.62 && aw < 0.42 && h > 0.62 && n[1] > -0.2 && !inward) return 'tongue'
-    if (inward && h > 0.25) return 'lining'
-    if (u < 0.33 && n[0] > 0.45 && h > 0.3) return 'lining' // inside of the heel
-  }
-  if (id === 'aj1') {
-    if (u > 0.33 && u < 0.62 && aw < 0.32 && h > 0.55 && n[1] > 0.1) return 'tongue'
-    if (inward && h > 0.3) return 'lining'
-  }
   return part
+}
+
+// UV islands of a piece: triangles joined by shared (unwelded) vertices,
+// largest first. Same order as dev/islands.mjs prints them.
+function uvGroups(idx, tris) {
+  const parent = new Map()
+  const find = (a) => { while (parent.get(a) !== a) { parent.set(a, parent.get(parent.get(a))); a = parent.get(a) } return a }
+  for (const t of tris) for (let v = 0; v < 3; v++) { const x = idx[t * 3 + v]; if (!parent.has(x)) parent.set(x, x) }
+  for (const t of tris) { const a = find(idx[t * 3]); parent.set(a, find(idx[t * 3 + 1])); parent.set(find(idx[t * 3 + 1]), find(idx[t * 3 + 2])) }
+  const groups = new Map()
+  for (const t of tris) { const r = find(idx[t * 3]); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(t) }
+  return [...groups.values()].sort((a, b) => b.length - a.length)
 }
 
 function extent(P) {
@@ -282,18 +295,48 @@ async function detailMap(img, prims, pis, tris) {
     const c = samp((x + 0.5) / S, (y + 0.5) / S)
     lum[y * S + x] = srgbToLin(c[0]) * 0.2126 + srgbToLin(c[1]) * 0.7152 + srgbToLin(c[2]) * 0.0722
   }
-  const sum = new Float64Array(names.length + 1), cnt = new Float64Array(names.length + 1)
-  for (let i = 0; i < S * S; i++) { const k = partOf[i] < 0 ? names.length : partOf[i]; sum[k] += lum[i]; cnt[k]++ }
+  // High-pass: divide by a local mean taken over covered texels only, so the
+  // source colourway (panel colours) drops out and only seams, stitches,
+  // perforations and grain remain. Texels outside every triangle are neutral.
+  const cov = new Float32Array(S * S)
+  for (let i = 0; i < S * S; i++) cov[i] = partOf[i] < 0 ? 0 : 1
+  const wl = new Float32Array(S * S)
+  for (let i = 0; i < S * S; i++) wl[i] = lum[i] * cov[i]
+  const R = 14
+  const mLum = boxBlur(boxBlur(wl, S, R), S, R), mCov = boxBlur(boxBlur(cov, S, R), S, R)
   const out = Buffer.alloc(S * S)
   for (let i = 0; i < S * S; i++) {
-    const k = partOf[i] < 0 ? names.length : partOf[i]
-    const mean = Math.max(0.004, sum[k] / Math.max(1, cnt[k]))
-    // compress the range so very dark/bright sources do not blow out
-    const d = Math.pow(lum[i] / mean, 0.6)
-    out[i] = Math.max(0, Math.min(255, Math.round(d * 128)))
+    if (!cov[i]) { out[i] = 128; continue }
+    const mean = mLum[i] / Math.max(1e-4, mCov[i])
+    // the floor keeps 8-bit steps in near-black leather from turning into bands
+    const E = 0.12
+    const d = Math.pow((lum[i] + E) / (mean + E), 0.7)
+    out[i] = Math.max(40, Math.min(200, Math.round(d * 128)))
   }
   const blurred = await sharp(out, { raw: { width: S, height: S, channels: 1 } }).blur(0.6).raw().toBuffer()
   return sharp(blurred, { raw: { width: S, height: S, channels: 1 } }).jpeg({ quality: 86 }).toBuffer()
+}
+
+// separable box blur with clamped edges
+function boxBlur(src, S, r) {
+  const tmp = new Float32Array(S * S), dst = new Float32Array(S * S), n = 2 * r + 1
+  for (let y = 0; y < S; y++) {
+    let acc = 0
+    for (let k = -r; k <= r; k++) acc += src[y * S + Math.min(S - 1, Math.max(0, k))]
+    for (let x = 0; x < S; x++) {
+      tmp[y * S + x] = acc / n
+      acc += src[y * S + Math.min(S - 1, x + r + 1)] - src[y * S + Math.max(0, x - r)]
+    }
+  }
+  for (let x = 0; x < S; x++) {
+    let acc = 0
+    for (let k = -r; k <= r; k++) acc += tmp[Math.min(S - 1, Math.max(0, k)) * S + x]
+    for (let y = 0; y < S; y++) {
+      dst[y * S + x] = acc / n
+      acc += tmp[Math.min(S - 1, y + r + 1) * S + x] - tmp[Math.max(0, y - r) * S + x]
+    }
+  }
+  return dst
 }
 
 function srgbToLin(c) {

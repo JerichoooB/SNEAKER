@@ -35,7 +35,7 @@ export const MODELS = [
 export const PARTS = [
   { id: 'upper', label: 'Upper / Toe Box', short: 'Upper', material: true },
   { id: 'swoosh', label: 'Swoosh', short: 'Swoosh', material: true },
-  { id: 'overlay', label: 'Overlays', short: 'Overlays', only: ['am1', 'aj1'] },
+  { id: 'overlay', label: 'Overlays', short: 'Overlays', only: ['af1', 'am1', 'aj1'] },
   { id: 'sole', label: 'Sole / Midsole', short: 'Sole' },
   { id: 'laces', label: 'Laces', short: 'Laces' },
   { id: 'tongue', label: 'Tongue', short: 'Tongue' },
