@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { DecalGeometry } from 'three/examples/jsm/geometries/DecalGeometry.js'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { createPartState, stepState, createMeshMaterial, applyState, surfaceFor, SELECTABLE, HL_COLOR } from './materials.js'
 import { makeHeelText } from './textures.js'
 import { MODELS, PARTS, luminance } from '../data.js'
@@ -109,7 +110,12 @@ function useHeelDecal(meshes) {
     const helper = new THREE.Object3D()
     helper.position.copy(hit.point)
     helper.lookAt(hit.point.clone().add(normal))
-    const geometry = new DecalGeometry(hit.object, hit.point, helper.rotation, new THREE.Vector3(size * 2.1, size, 0.5))
+    // project onto every mesh of that part: a heel can be several panels
+    const targets = objs.filter((o) => o.userData.part === hit.object.userData.part)
+    const dims = new THREE.Vector3(size * 2.1, size, 0.5)
+    const pieces = targets.map((o) => new DecalGeometry(o, hit.point, helper.rotation, dims)).filter((g) => g.attributes.position.count)
+    const geometry = pieces.length > 1 ? mergeGeometries(pieces) : pieces[0]
+    if (!geometry) return null
     return { geometry, part: hit.object.userData.part }
   }, [meshes])
 }
