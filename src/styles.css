@@ -39,7 +39,8 @@ img { display: block; }
 .app {
   height: 100dvh;
   display: grid;
-  grid-template-rows: var(--header-h) 1fr;
+  grid-template-rows: var(--header-h) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   background: var(--paper);
 }
 .topbar {
@@ -178,7 +179,7 @@ img { display: block; }
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 64px;
+  bottom: 104px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -465,7 +466,6 @@ img { display: block; }
 
 /* capture mode (used to render thumbnails and the poster) */
 .app.is-capture { grid-template-rows: 1fr; }
-.app.is-capture .layout { grid-template-columns: 1fr; }
 .app.is-capture, .app.is-capture .stage, .app.is-capture .viewport { background: transparent; }
 html:has(.is-capture), body:has(.is-capture) { background: transparent; }
 
@@ -479,7 +479,7 @@ html:has(.is-capture), body:has(.is-capture) { background: transparent; }
   .store { height: 36px; padding: 0 12px; }
   .store span { display: none; }
   .layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) var(--sheet-h);
     transition: grid-template-rows 0.35s ease;
   }
@@ -489,7 +489,7 @@ html:has(.is-capture), body:has(.is-capture) { background: transparent; }
   .switcher-item { width: 76px; font-size: 10px; padding: 2px 2px 5px; border-radius: 10px; }
   .switcher-item span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .switcher-next { width: 52px; font-size: 13px; border-radius: 10px; }
-  .stage-foot { bottom: 12px; }
+  .stage-foot { bottom: 34px; }
   .stage-hint { font-size: 12px; }
   .part-chip { font-size: 15px; }
   .shoe-name { font-size: 18cqw; }
