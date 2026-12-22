@@ -29,7 +29,7 @@ function useMedia(query) {
 export default function App() {
   const initial = useMemo(() => {
     const base = fromUrl || DEFAULT_DESIGN
-    if (CAPTURE && MODELS.some((m) => m.id === CAPTURE)) return { ...DEFAULT_DESIGN, model: CAPTURE }
+    if (CAPTURE && MODELS.some((m) => m.id === CAPTURE)) return { ...base, model: CAPTURE }
     return base
   }, [])
   const { design, update, undo, redo, canUndo, canRedo } = useDesign(initial)

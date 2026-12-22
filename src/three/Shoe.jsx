@@ -74,17 +74,42 @@ function useHeelDecal(meshes) {
     ;(tab.length ? tab : objs).forEach((o) => box.expandByObject(o))
     const all = new THREE.Box3()
     objs.forEach((o) => all.expandByObject(o))
-    const y = tab.length
-      ? THREE.MathUtils.clamp((box.min.y + box.max.y) / 2, all.min.y + 0.45, all.max.y - 0.12)
-      : all.min.y + (all.max.y - all.min.y) * 0.6
-    const ray = new THREE.Raycaster(new THREE.Vector3(all.min.x - 2, y, 0), new THREE.Vector3(1, 0, 0))
-    const hit = ray.intersectObjects(objs, false)[0]
+    // Scan up the back of the shoe and print on the middle of the band where
+    // a ray from behind lands on the heel tab (or, without one, at 60%).
+    const cast = (y) => {
+      const ray = new THREE.Raycaster(new THREE.Vector3(all.min.x - 2, y, 0), new THREE.Vector3(1, 0, 0))
+      return ray.intersectObjects(objs, false)[0] || null
+    }
+    const lo = tab.length ? box.min.y : all.min.y, hi = tab.length ? box.max.y : all.max.y
+    const band = []
+    for (let i = 1; i < 40; i++) {
+      const y = lo + ((hi - lo) * i) / 40
+      const h = cast(y)
+      if (h && h.object.userData.part === 'heelTab') band.push(y)
+    }
+    let y, size
+    if (band.length >= 3) {
+      // take the longest run of consecutive hits
+      const step = (hi - lo) / 40
+      let best = [band[0], band[0]], cur = [band[0], band[0]]
+      for (const v of band.slice(1)) {
+        if (v - cur[1] < step * 1.5) cur[1] = v
+        else cur = [v, v]
+        if (cur[1] - cur[0] > best[1] - best[0]) best = [...cur]
+      }
+      y = (best[0] + best[1]) / 2
+      size = THREE.MathUtils.clamp((best[1] - best[0]) * 0.8, 0.09, 0.22)
+    } else {
+      y = all.min.y + (all.max.y - all.min.y) * 0.6
+      size = 0.2
+    }
+    const hit = cast(y)
     if (!hit) return null
     const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld)
     const helper = new THREE.Object3D()
     helper.position.copy(hit.point)
     helper.lookAt(hit.point.clone().add(normal))
-    const geometry = new DecalGeometry(hit.object, hit.point, helper.rotation, new THREE.Vector3(0.5, 0.24, 0.5))
+    const geometry = new DecalGeometry(hit.object, hit.point, helper.rotation, new THREE.Vector3(size * 2.1, size, 0.5))
     return { geometry, part: hit.object.userData.part }
   }, [meshes])
 }

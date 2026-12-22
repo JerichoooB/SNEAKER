@@ -247,7 +247,7 @@ export const PART_VIEWS = {
   sole: { az: 0.3, polar: 1.62, zoom: 0.85 },
   laces: { az: 0.9, polar: 0.62, zoom: 0.78 },
   tongue: { az: 1.15, polar: 0.85, zoom: 0.8 },
-  heelTab: { az: -2.35, polar: 1.25, zoom: 0.72 },
+  heelTab: { az: -1.95, polar: 1.3, zoom: 0.7 },
   lining: { az: -2.0, polar: 0.6, zoom: 0.8 },
   air: { az: -0.6, polar: 1.5, zoom: 0.72 },
 }

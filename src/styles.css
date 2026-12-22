@@ -466,8 +466,8 @@ img { display: block; }
 /* capture mode (used to render thumbnails and the poster) */
 .app.is-capture { grid-template-rows: 1fr; }
 .app.is-capture .layout { grid-template-columns: 1fr; }
-.app.is-capture .stage { background: transparent; }
-body:has(.is-capture) { background: transparent; }
+.app.is-capture, .app.is-capture .stage, .app.is-capture .viewport { background: transparent; }
+html:has(.is-capture), body:has(.is-capture) { background: transparent; }
 
 /* ---------- phones ---------- */
 @media (max-width: 860px) {
