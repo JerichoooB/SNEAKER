@@ -275,7 +275,7 @@ function alignFrame(pts) {
   return f
 }
 
-// Per-part normalised luminance: 128 = the part's average shade.
+// High-pass shading map: 128 = the local average shade of the panel.
 async function detailMap(img, prims, pis, tris) {
   const S = TEX
   const samp = sampler(img)
