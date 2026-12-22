@@ -82,6 +82,7 @@ for (const [id, cfg] of Object.entries(CONFIG)) {
 
 async function buildModel(id, cfg) {
   const prims = await readSource(SRC + cfg.src)
+  for (const p of prims) smoothNormals(p, cfg.crease ?? 60)
 
   // ---- 1. collect triangles with labels from the piece map --------------
   const tris = [] // { p: prim index, t: tri index, part }
@@ -95,7 +96,7 @@ async function buildModel(id, cfg) {
       if (+m[1] !== pi) continue
       const pieceTris = []
       for (let t = 0; t < triIsland.length; t++) if (triIsland[t] === +m[2]) pieceTris.push(t)
-      uvGroups(p.idx, pieceTris).forEach((g, u) => { for (const t of g) uvPart.set(t, list[u] || null) })
+      uvGroups(p.idx0 || p.idx, pieceTris).forEach((g, u) => { for (const t of g) uvPart.set(t, list[u] || null) })
     }
     for (let t = 0; t < p.idx.length / 3; t++) {
       const c = centroid(p, t)
@@ -194,7 +195,7 @@ async function buildModel(id, cfg) {
     root.addChild(node)
   }
   doc.getRoot().getAsset().copyright = cfg.copyright || ''
-  await doc.transform(weld(), dedup(), prune(), meshopt({ encoder: MeshoptEncoder, level: 'medium' }))
+  await doc.transform(weld(), dedup(), prune({ keepAttributes: true }), meshopt({ encoder: MeshoptEncoder, level: 'medium' }))
   await io.write(`${OUT}${id}.glb`, doc)
   console.log(id, counts)
 }
@@ -207,6 +208,51 @@ function splitRule(part, [u, h, w], n) {
     return n[1] > 0.6 && h > 0.08 && aw < 0.75 && u > 0.04 && u < 0.96 ? 'lining' : 'sole'
   }
   return part
+}
+
+// Recomputes vertex normals: each corner averages the (area-weighted) normals
+// of the faces around its welded position that lie within `crease` degrees of
+// its own face. Flat-shaded or faceted sources come out smooth; real edges
+// (sole walls, panel lips) stay sharp.
+function smoothNormals(p, crease) {
+  const { P, idx } = p
+  const nT = idx.length / 3, n = P.length / 3
+  const { weld } = islands(P, idx, extent(P) * 1e-5)
+  const fn = new Float32Array(nT * 3)
+  for (let t = 0; t < nT; t++) {
+    const a = idx[t * 3] * 3, b = idx[t * 3 + 1] * 3, c = idx[t * 3 + 2] * 3
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2]
+    const vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2]
+    fn[t * 3] = uy * vz - uz * vy; fn[t * 3 + 1] = uz * vx - ux * vz; fn[t * 3 + 2] = ux * vy - uy * vx
+  }
+  // faces around each welded vertex (CSR)
+  const start = new Int32Array(n + 1)
+  for (let i = 0; i < idx.length; i++) start[weld[idx[i]] + 1]++
+  for (let i = 0; i < n; i++) start[i + 1] += start[i]
+  const fill = start.slice(0, n), faces = new Int32Array(idx.length)
+  for (let i = 0; i < idx.length; i++) faces[fill[weld[idx[i]]]++] = (i / 3) | 0
+  const cosT = Math.cos((crease * Math.PI) / 180)
+  const unit = (t) => { const l = Math.hypot(fn[t * 3], fn[t * 3 + 1], fn[t * 3 + 2]) || 1; return [fn[t * 3] / l, fn[t * 3 + 1] / l, fn[t * 3 + 2] / l] }
+  // a corner can't keep a per-face normal when the vertex is shared, so
+  // split vertices: rebuild as unindexed-per-corner, the writer re-welds
+  const N2 = new Float32Array(idx.length * 3), P2 = new Float32Array(idx.length * 3), U2 = new Float32Array(idx.length * 2)
+  for (let i = 0; i < idx.length; i++) {
+    const t = (i / 3) | 0, vi = idx[i], w = weld[vi], f = unit(t)
+    let x = 0, y = 0, z = 0
+    for (let k = start[w]; k < start[w + 1]; k++) {
+      const o = faces[k], g = unit(o)
+      if (g[0] * f[0] + g[1] * f[1] + g[2] * f[2] >= cosT) { x += fn[o * 3]; y += fn[o * 3 + 1]; z += fn[o * 3 + 2] }
+    }
+    const l = Math.hypot(x, y, z) || 1
+    N2[i * 3] = x / l; N2[i * 3 + 1] = y / l; N2[i * 3 + 2] = z / l
+    // keep the source's own orientation (some files wind faces inward)
+    const sn = [p.N[vi * 3], p.N[vi * 3 + 1], p.N[vi * 3 + 2]]
+    if (p.hasNormals && sn[0] * N2[i * 3] + sn[1] * N2[i * 3 + 1] + sn[2] * N2[i * 3 + 2] < 0) { N2[i * 3] *= -1; N2[i * 3 + 1] *= -1; N2[i * 3 + 2] *= -1 }
+    P2.set(P.subarray(vi * 3, vi * 3 + 3), i * 3)
+    U2.set(p.U.subarray(vi * 2, vi * 2 + 2), i * 2)
+  }
+  p.idx0 = idx
+  p.P = P2; p.N = N2; p.U = U2; p.idx = Uint32Array.from({ length: idx.length }, (_, i) => i)
 }
 
 // Gives triangles of the matching primitives the part of the closest other
